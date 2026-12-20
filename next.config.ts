@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
     return [
       { source: '/.well-known/assetlinks.json', headers: association },
       { source: '/.well-known/apple-app-site-association', headers: association },
+      {
+        source: '/verification/:path*',
+        headers: [
+          { key: 'Content-Disposition', value: 'inline' },
+          { key: 'Cache-Control', value: 'public, max-age=86400' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+        ],
+      },
     ];
   },
   experimental: {

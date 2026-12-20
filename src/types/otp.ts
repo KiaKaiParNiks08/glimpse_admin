@@ -10,11 +10,14 @@ export interface CreateOtpForUserOptions {
   country_code?: string | null;
   event_id?: string | null;
   event_code?: string | null;
+  purpose?: 'login' | 'resend' | 'login_change' | 'generic';
 }
 
 export interface CreateOtpForUserResult {
-  otp: string;
+  otp?: string;
   expires_at: Date;
+  delivery_channel?: 'email' | 'sms';
+  destination_masked?: string;
 }
 
 export interface VerifyOtpForUserOptions {
@@ -24,4 +27,4 @@ export interface VerifyOtpForUserOptions {
 
 export type VerifyOtpForUserResult =
   | { success: true }
-  | { success: false; reason: 'invalid_or_expired' };
+  | { success: false; reason: 'invalid_or_expired' | 'provider_error'; message?: string };

@@ -1,18 +1,35 @@
 import type { EventBranding } from '../types.ts';
 
+/**
+ * Official Glimpse Brand Guidelines palette (matches globals.css / dashboard.module.css):
+ * - Primary: #7C3AED (brand violet gradient start) / #6545E8 (primary accent)
+ * - Secondary: #6366F1 (brand indigo gradient end) / #17243A (midnight navy surface)
+ */
+export const BRAND_GUIDELINES = {
+  primaryColor: '#7C3AED',
+  secondaryColor: '#6366F1',
+  accentColor: '#6545E8',
+  navyColor: '#17243A',
+  appBackground: '#F4F7FC',
+  cardSurface: '#FFFFFF',
+  textPrimary: '#17243A',
+  textSecondary: '#64748B',
+  borderColor: '#E2E8F0',
+} as const;
+
 export const DEFAULT_BRANDING: EventBranding = {
   eventName: 'Glimpse',
   eventLogo: null,
-  primaryColor: '#2563eb',
-  secondaryColor: '#1e40af',
-  buttonColor: '#2563eb',
-  backgroundColor: '#f8fafc',
+  primaryColor: BRAND_GUIDELINES.primaryColor,
+  secondaryColor: BRAND_GUIDELINES.secondaryColor,
+  buttonColor: BRAND_GUIDELINES.accentColor,
+  backgroundColor: BRAND_GUIDELINES.appBackground,
   footerText: 'Glimpse • Your Event Memory Platform',
 };
 
 /**
  * Resolve event branding from the database using event_id or event_code.
- * Falls back to default company branding if the event has no custom theme.
+ * Falls back to Glimpse brand guidelines when the event has no custom theme.
  */
 export async function resolveEventBranding(
   eventId?: string | null,
@@ -54,7 +71,7 @@ export async function resolveEventBranding(
       primaryColor: theme?.primary_color || DEFAULT_BRANDING.primaryColor,
       secondaryColor: theme?.secondary_color || DEFAULT_BRANDING.secondaryColor,
       buttonColor: theme?.button_primary_color || DEFAULT_BRANDING.buttonColor,
-      backgroundColor: '#f8fafc',
+      backgroundColor: BRAND_GUIDELINES.appBackground,
       footerText: `Powered by Glimpse • ${event.title}`,
     };
   } catch (error) {
@@ -88,13 +105,16 @@ export interface RenderOtpEmailOutput {
 }
 
 /**
- * Renders a responsive, client-compatible HTML email and a plain text equivalent.
+ * Renders a responsive, client-compatible HTML OTP email styled with Glimpse brand
+ * guidelines (primary color, secondary color, midnight navy header, and soft light canvas)
+ * along with a plain-text fallback.
  */
 export function renderOtpEmail(input: RenderOtpEmailInput): RenderOtpEmailOutput {
   const { otp, branding, expiryMinutes = 5 } = input;
   const escapedEventName = escapeHtml(branding.eventName);
-  const primaryColor = escapeHtml(branding.primaryColor);
-  const secondaryColor = escapeHtml(branding.secondaryColor);
+  const primaryColor = escapeHtml(branding.primaryColor || BRAND_GUIDELINES.primaryColor);
+  const secondaryColor = escapeHtml(branding.secondaryColor || BRAND_GUIDELINES.secondaryColor);
+  const bgColor = escapeHtml(branding.backgroundColor || BRAND_GUIDELINES.appBackground);
   const footerText = escapeHtml(branding.footerText);
 
   const subject = `${branding.eventName}: Your Verification Code is ${otp}`;
@@ -110,82 +130,103 @@ export function renderOtpEmail(input: RenderOtpEmailInput): RenderOtpEmailOutput
     body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
     img { -ms-interpolation-mode: bicubic; border: 0; outline: none; text-decoration: none; }
-    body { margin: 0; padding: 0; width: 100% !important; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { margin: 0; padding: 0; width: 100% !important; background-color: ${bgColor}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
     @media screen and (max-width: 600px) {
       .email-container { width: 100% !important; padding: 12px !important; }
-      .otp-display { font-size: 28px !important; letter-spacing: 6px !important; padding: 16px 8px !important; }
+      .email-body-pad { padding: 24px 20px !important; }
+      .otp-display { font-size: 28px !important; letter-spacing: 6px !important; padding: 16px 12px !important; }
     }
   </style>
 </head>
-<body style="background-color: #f8fafc; margin: 0; padding: 24px 0;">
-  <center style="width: 100%; background-color: #f8fafc;">
-    <div class="email-container" style="max-width: 540px; margin: 0 auto; padding: 20px;">
-      
-      <!-- Card Container -->
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
-        
-        <!-- Header Banner with Brand Color Accent -->
+<body style="background-color: ${bgColor}; margin: 0; padding: 28px 0;">
+  <center style="width: 100%; background-color: ${bgColor};">
+    <div class="email-container" style="max-width: 560px; margin: 0 auto; padding: 16px;">
+
+      <!-- Main Card -->
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: ${BRAND_GUIDELINES.cardSurface}; border-radius: 14px; border: 1px solid ${BRAND_GUIDELINES.borderColor}; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(23, 36, 58, 0.08);">
+
+        <!-- Brand Gradient Accent Strip (Primary -> Secondary) -->
         <tr>
-          <td style="height: 6px; background: linear-gradient(90deg, ${primaryColor}, ${secondaryColor}); font-size: 0; line-height: 0;">&nbsp;</td>
+          <td style="height: 6px; background-color: ${primaryColor}; background: linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%); font-size: 0; line-height: 0;">&nbsp;</td>
         </tr>
 
-        <!-- Branding / Header -->
+        <!-- Brand Header -->
         <tr>
-          <td style="padding: 32px 32px 16px 32px; text-align: center;">
+          <td style="background-color: ${BRAND_GUIDELINES.navyColor}; padding: 28px 32px; text-align: center;">
             ${
               branding.eventLogo
-                ? `<img src="${escapeHtml(
-                    branding.eventLogo
-                  )}" alt="${escapedEventName}" style="max-height: 48px; max-width: 180px; object-fit: contain; margin-bottom: 12px; display: inline-block;" />`
-                : ''
+                ? `<div style="margin-bottom: 14px;">
+                    <img src="${escapeHtml(branding.eventLogo)}" alt="${escapedEventName}" style="max-height: 56px; max-width: 180px; border-radius: 10px; object-fit: cover; display: inline-block; border: 2px solid rgba(255, 255, 255, 0.16);" />
+                   </div>`
+                : `<table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto 14px auto;">
+                    <tr>
+                      <td style="width: 44px; height: 44px; border-radius: 12px; background-color: ${primaryColor}; background: linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%); color: #FFFFFF; font-size: 22px; font-weight: 800; text-align: center; vertical-align: middle; line-height: 44px;">
+                        G
+                      </td>
+                    </tr>
+                   </table>`
             }
-            <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #0f172a; line-height: 1.3;">
+            <h1 style="margin: 0; font-size: 22px; font-weight: 700; color: #FFFFFF; line-height: 1.3; letter-spacing: -0.01em;">
               ${escapedEventName}
             </h1>
-            <p style="margin: 6px 0 0 0; font-size: 14px; color: #64748b;">
-              Verification Code Request
+            <p style="margin: 6px 0 0 0; font-size: 13px; font-weight: 500; color: #CBD5E1; letter-spacing: 0.02em;">
+              EVENT ACCESS VERIFICATION
             </p>
           </td>
         </tr>
 
         <!-- Main Body -->
         <tr>
-          <td style="padding: 16px 32px 24px 32px; text-align: center;">
-            <p style="margin: 0 0 20px 0; font-size: 15px; color: #334155; line-height: 1.5;">
-              Use the single-use verification code below to log in and access your event photos and memories.
+          <td class="email-body-pad" style="padding: 32px 32px 28px 32px; text-align: center;">
+            <p style="margin: 0 0 22px 0; font-size: 15px; color: #334155; line-height: 1.6;">
+              Enter the single-use verification code below to verify your email and join <strong>${escapedEventName}</strong> on Glimpse.
             </p>
 
-            <!-- OTP Box -->
-            <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto 20px auto;">
+            <!-- OTP Pill -->
+            <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto 22px auto;">
               <tr>
-                <td class="otp-display" style="background-color: #f0f7ff; border: 2px dashed ${primaryColor}; border-radius: 10px; padding: 18px 28px; font-family: 'SF Pro Display', Consolas, Menlo, Monaco, monospace; font-size: 34px; font-weight: 700; color: ${secondaryColor}; letter-spacing: 8px; text-align: center;">
-                  ${otp}
+                <td style="background: linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%); background-color: ${primaryColor}; border-radius: 12px; padding: 2px;">
+                  <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                    <tr>
+                      <td class="otp-display" style="background-color: #EEF2FF; border-radius: 10px; padding: 18px 34px; font-family: 'SF Pro Display', Consolas, Menlo, Monaco, monospace; font-size: 36px; font-weight: 800; color: ${secondaryColor}; letter-spacing: 8px; text-align: center;">
+                        ${otp}
+                      </td>
+                    </tr>
+                  </table>
                 </td>
               </tr>
             </table>
 
-            <!-- Expiry Notice -->
-            <p style="margin: 0 0 24px 0; font-size: 13px; color: #64748b; display: flex; align-items: center; justify-content: center;">
-              ⏱️ Valid for <strong>&nbsp;${expiryMinutes} minutes</strong>
-            </p>
+            <!-- Expiry Pill -->
+            <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto 24px auto;">
+              <tr>
+                <td style="background-color: #EEF2FF; border: 1px solid ${primaryColor}; border-radius: 9999px; padding: 6px 14px; font-size: 13px; color: ${BRAND_GUIDELINES.navyColor};">
+                  Valid for <strong>${expiryMinutes} minutes</strong>
+                </td>
+              </tr>
+            </table>
 
             <!-- Security Notice Box -->
-            <div style="background-color: #f8fafc; border-left: 4px solid #f59e0b; border-radius: 4px; padding: 12px 14px; text-align: left; margin: 0 0 8px 0;">
-              <p style="margin: 0; font-size: 12px; color: #475569; line-height: 1.45;">
-                <strong style="color: #0f172a;">🔒 Security Warning:</strong> Do not share this code with anyone. Glimpse and event administrators will never contact you to ask for this code. If you did not initiate this request, you can safely ignore this email.
-              </p>
-            </div>
+            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+              <tr>
+                <td style="background-color: #F8FAFC; border-left: 4px solid ${primaryColor}; border-radius: 6px; padding: 12px 16px; text-align: left;">
+                  <p style="margin: 0; font-size: 12px; color: #475569; line-height: 1.5;">
+                    <strong style="color: ${BRAND_GUIDELINES.navyColor};">Security Warning:</strong> Do not share this code with anyone. Glimpse and event organizers will never ask you for this code. If you did not request this login, you can safely ignore this email.
+                  </p>
+                </td>
+              </tr>
+            </table>
           </td>
         </tr>
 
         <!-- Footer -->
         <tr>
-          <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
-            <p style="margin: 0 0 4px 0; font-size: 12px; font-weight: 600; color: #64748b;">
+          <td style="padding: 18px 32px; background-color: #F8FAFC; border-top: 1px solid ${BRAND_GUIDELINES.borderColor}; text-align: center;">
+            <p style="margin: 0 0 4px 0; font-size: 12px; font-weight: 600; color: ${secondaryColor};">
               ${footerText}
             </p>
-            <p style="margin: 0; font-size: 11px; color: #94a3b8;">
-              This is an automated transactional security message. Please do not reply directly to this email.
+            <p style="margin: 0; font-size: 11px; color: #94A3B8;">
+              This is an automated security email from Glimpse. Please do not reply directly.
             </p>
           </td>
         </tr>
@@ -204,7 +245,7 @@ Your single-use verification code is: ${otp}
 This code is valid for ${expiryMinutes} minutes.
 
 SECURITY WARNING:
-Do not share this code with anyone. Glimpse and event administrators will never ask for this code. If you did not request this verification code, you can safely ignore this message.
+Do not share this code with anyone. Glimpse and event organizers will never ask for this code. If you did not request this verification code, you can safely ignore this message.
 
 ${branding.footerText}
 (This is an automated security notification.)`;

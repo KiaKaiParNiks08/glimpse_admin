@@ -1,7 +1,17 @@
-import type { OtpConfig, OtpDeliveryChannel } from './types';
+import type { OtpConfig, OtpDeliveryChannel, OtpEmailProvider, OtpSmsProvider } from './types.ts';
+
+function resolveEmailProvider(): OtpEmailProvider {
+  const raw = process.env.OTP_EMAIL_PROVIDER?.trim().toLowerCase();
+  if (raw === 'aws_ses' || raw === 'ses') return 'aws_ses';
+  return 'sendgrid';
+}
+
+function resolveSmsProvider(): OtpSmsProvider {
+  return 'aws_sms';
+}
 
 /**
- * Read and parse OTP and AWS delivery configuration from environment variables.
+ * Read and parse OTP and provider delivery configuration from server-side environment variables.
  */
 export function getOtpConfig(): OtpConfig {
   const otpLength = Number.parseInt(process.env.OTP_LENGTH || '6', 10);
@@ -10,18 +20,30 @@ export function getOtpConfig(): OtpConfig {
   const otpResendCooldownSeconds = Number.parseInt(process.env.OTP_RESEND_COOLDOWN_SECONDS || '60', 10);
 
   return {
+    emailProvider: resolveEmailProvider(),
+    smsProvider: resolveSmsProvider(),
+
+    // SendGrid Email
+    sendgridApiKey: process.env.SENDGRID_API_KEY?.trim() || undefined,
+    sendgridFromEmail:
+      process.env.SENDGRID_FROM_EMAIL?.trim() ||
+      process.env.AWS_SES_FROM_EMAIL?.trim() ||
+      'noreply@glimpseapp.com',
+    sendgridFromName: process.env.SENDGRID_FROM_NAME?.trim() || 'Glimpse',
+
+    // AWS Credentials & Region
     awsRegion: process.env.AWS_REGION?.trim() || 'us-east-1',
     awsAccessKeyId: process.env.AWS_ACCESS_KEY_ID?.trim(),
     awsSecretAccessKey: process.env.AWS_SECRET_ACCESS_KEY?.trim(),
 
-    // SES Email
+    // AWS SES Email (Optional)
     sesFromEmail: process.env.AWS_SES_FROM_EMAIL?.trim() || 'noreply@glimpseapp.com',
     sesFromName: process.env.AWS_SES_FROM_NAME?.trim() || 'Glimpse Verification',
     sesConfigurationSet: process.env.AWS_SES_CONFIGURATION_SET?.trim() || undefined,
     sesSandbox: process.env.AWS_SES_SANDBOX !== 'false',
 
-    // End User Messaging SMS
-    smsEnabled: process.env.AWS_SMS_ENABLED === 'true',
+    // AWS End User Messaging SMS
+    smsEnabled: process.env.AWS_SMS_ENABLED !== 'false',
     smsSenderId: process.env.AWS_SMS_SENDER_ID?.trim() || undefined,
     smsOriginationIdentity: process.env.AWS_SMS_ORIGINATION_IDENTITY?.trim() || undefined,
     smsPoolId: process.env.AWS_SMS_POOL_ID?.trim() || undefined,
@@ -46,36 +68,47 @@ export function getOtpConfig(): OtpConfig {
 }
 
 /**
- * Validates configuration for AWS OTP delivery.
- * Throws a specific configuration error without exposing secret credentials.
+ * Validates configuration for active OTP delivery providers (SendGrid / AWS SES & AWS SMS)
+ * without exposing secret credentials.
  */
 export function validateOtpDeliveryConfig(channel?: OtpDeliveryChannel): void {
   const config = getOtpConfig();
   const errors: string[] = [];
-
-  if (!config.awsRegion) {
-    errors.push('AWS_REGION is required');
-  }
-
-  if (!config.awsAccessKeyId || config.awsAccessKeyId.length < 5) {
-    errors.push('AWS_ACCESS_KEY_ID is missing or invalid');
-  }
-
-  if (!config.awsSecretAccessKey || config.awsSecretAccessKey.length < 10) {
-    errors.push('AWS_SECRET_ACCESS_KEY is missing or invalid');
-  }
 
   if (!config.otpHashSecret || config.otpHashSecret.length < 16) {
     errors.push('OTP_HASH_SECRET must be at least 16 characters long');
   }
 
   if (!channel || channel === 'email') {
-    if (!config.sesFromEmail || !config.sesFromEmail.includes('@')) {
-      errors.push('AWS_SES_FROM_EMAIL must be a valid email address');
+    if (config.emailProvider === 'sendgrid') {
+      if (!config.sendgridApiKey || config.sendgridApiKey.length < 10) {
+        errors.push('SENDGRID_API_KEY is missing or invalid');
+      }
+      if (!config.sendgridFromEmail || !config.sendgridFromEmail.includes('@')) {
+        errors.push('SENDGRID_FROM_EMAIL must be a valid email address');
+      }
+    } else {
+      if (!config.awsRegion) errors.push('AWS_REGION is required');
+      if (!config.awsAccessKeyId || config.awsAccessKeyId.length < 5) {
+        errors.push('AWS_ACCESS_KEY_ID is missing or invalid');
+      }
+      if (!config.awsSecretAccessKey || config.awsSecretAccessKey.length < 10) {
+        errors.push('AWS_SECRET_ACCESS_KEY is missing or invalid');
+      }
+      if (!config.sesFromEmail || !config.sesFromEmail.includes('@')) {
+        errors.push('AWS_SES_FROM_EMAIL must be a valid email address');
+      }
     }
   }
 
   if (!channel || channel === 'sms') {
+    if (!config.awsRegion) errors.push('AWS_REGION is required');
+    if (!config.awsAccessKeyId || config.awsAccessKeyId.length < 5) {
+      errors.push('AWS_ACCESS_KEY_ID is missing or invalid');
+    }
+    if (!config.awsSecretAccessKey || config.awsSecretAccessKey.length < 10) {
+      errors.push('AWS_SECRET_ACCESS_KEY is missing or invalid');
+    }
     if (config.smsEnabled) {
       if (!config.smsOriginationIdentity && !config.smsPoolId && !config.smsSenderId) {
         errors.push(

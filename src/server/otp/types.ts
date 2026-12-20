@@ -1,4 +1,21 @@
 export type OtpDeliveryChannel = 'email' | 'sms';
+export type OtpEmailProvider = 'sendgrid' | 'aws_ses';
+export type OtpSmsProvider = 'aws_sms';
+export type OtpPurpose = 'login' | 'resend' | 'login_change' | 'generic';
+
+export type OtpDiagnosticCategory =
+  | 'REQUEST_REJECTED'
+  | 'AUTH_FAILED'
+  | 'TRIAL_ACCOUNT_RESTRICTION'
+  | 'GEO_PERMISSION_REJECTED'
+  | 'TRIAL_UNVERIFIED_RECIPIENT'
+  | 'SMS_CONFIG_ERROR'
+  | 'INVALID_DESTINATION'
+  | 'DELIVERY_FAILED'
+  | 'PROVIDER_PENDING'
+  | 'VERIFIED'
+  | 'INVALID_OTP'
+  | 'EXPIRED_OTP';
 
 export interface EventBranding {
   eventName: string;
@@ -11,15 +28,22 @@ export interface EventBranding {
 }
 
 export interface OtpConfig {
+  emailProvider: OtpEmailProvider;
+  smsProvider: OtpSmsProvider;
+  // SendGrid Email
+  sendgridApiKey?: string;
+  sendgridFromEmail: string;
+  sendgridFromName: string;
+  // AWS Credentials & Region
   awsRegion: string;
   awsAccessKeyId?: string;
   awsSecretAccessKey?: string;
-  // SES Email
+  // AWS SES Email (Optional)
   sesFromEmail: string;
   sesFromName: string;
   sesConfigurationSet?: string;
   sesSandbox: boolean;
-  // End User Messaging SMS
+  // AWS End User Messaging SMS
   smsEnabled: boolean;
   smsSenderId?: string;
   smsOriginationIdentity?: string;
@@ -44,6 +68,7 @@ export interface SendOtpOptions {
   eventId?: string | null;
   eventCode?: string | null;
   ipAddress?: string | null;
+  purpose?: OtpPurpose;
 }
 
 export interface SendOtpResult {
@@ -59,19 +84,30 @@ export interface VerifyOtpOptions {
   userId: string;
   otp: string;
   eventId?: string | null;
+  purpose?: OtpPurpose;
 }
 
 export interface VerifyOtpResult {
   success: boolean;
-  reason?: 'invalid' | 'expired' | 'max_attempts_exceeded' | 'not_found' | 'already_consumed';
+  reason?:
+    | 'invalid'
+    | 'expired'
+    | 'max_attempts_exceeded'
+    | 'not_found'
+    | 'already_consumed'
+    | 'provider_error';
   remainingAttempts?: number;
+  errorMessage?: string;
 }
 
 export interface ProviderDeliveryResult {
   success: boolean;
   messageId?: string;
   statusCode?: string;
+  providerStatus?: string;
+  diagnosticCategory?: OtpDiagnosticCategory;
   errorCode?: string;
   errorMessage?: string;
+  safeErrorMessage?: string;
   isSandboxRestriction?: boolean;
 }

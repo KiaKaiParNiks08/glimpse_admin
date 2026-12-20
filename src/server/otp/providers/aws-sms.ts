@@ -3,9 +3,10 @@ import {
   SendTextMessageCommand,
   type SendTextMessageCommandInput,
 } from '@aws-sdk/client-pinpoint-sms-voice-v2';
-import { getOtpConfig, validateOtpDeliveryConfig } from '../config';
-import type { ProviderDeliveryResult } from '../types';
-import { maskPhone, normalizeE164 } from '../crypto';
+import { getOtpConfig, validateOtpDeliveryConfig } from '../config.ts';
+import type { ProviderDeliveryResult } from '../types.ts';
+import { maskPhone, normalizeE164 } from '../crypto.ts';
+import { classifyAwsSmsError } from '../diagnostics.ts';
 
 let cachedSmsClient: PinpointSMSVoiceV2Client | null = null;
 let cachedClientRegion: string | null = null;
@@ -38,6 +39,24 @@ export interface SendSmsOtpInput {
   otp: string;
   brandName?: string;
   expiryMinutes?: number;
+  clientOverride?: { send: (command: SendTextMessageCommand) => Promise<{ MessageId?: string }> };
+}
+
+/**
+ * Build concise GSM-7 OTP SMS body (<= 160 chars for single-segment delivery).
+ */
+export function buildOtpSmsBody(input: {
+  otp: string;
+  brandName?: string;
+  expiryMinutes?: number;
+}): string {
+  const cleanBrand =
+    (input.brandName || 'Glimpse')
+      .replace(/[^\w\s-]/g, '')
+      .trim()
+      .slice(0, 20) || 'Glimpse';
+  const expiryMinutes = input.expiryMinutes ?? 5;
+  return `${cleanBrand}: Your verification code is ${input.otp}. Valid for ${expiryMinutes} minutes. Do not share this code.`;
 }
 
 /**
@@ -55,6 +74,7 @@ export async function sendAwsSmsOtp(input: SendSmsOtpInput): Promise<ProviderDel
     otp,
     brandName = 'Glimpse',
     expiryMinutes = config.otpExpiryMinutes,
+    clientOverride,
   } = input;
 
   // 1. Strictly normalize destination to E.164
@@ -62,11 +82,9 @@ export async function sendAwsSmsOtp(input: SendSmsOtpInput): Promise<ProviderDel
   const maskedPhone = maskPhone(e164);
 
   // 2. Build short transactional message (guaranteed <= 160 characters for single-segment GSM-7 delivery)
-  // e.g. "Glimpse: Your verification code is 123456. Valid for 5 minutes. Do not share this code."
-  const cleanBrand = (brandName || 'Glimpse').replace(/[^\w\s-]/g, '').trim().slice(0, 20);
-  const messageBody = `${cleanBrand}: Your verification code is ${otp}. Valid for ${expiryMinutes} minutes. Do not share this code.`;
+  const messageBody = buildOtpSmsBody({ otp, brandName, expiryMinutes });
 
-  const client = getSmsClient();
+  const client = clientOverride ?? getSmsClient();
 
   // 3. Sender Identity & Origination Configuration
   const commandInput: SendTextMessageCommandInput = {
@@ -83,7 +101,6 @@ export async function sendAwsSmsOtp(input: SendSmsOtpInput): Promise<ProviderDel
   };
 
   // 4. India DLT (Telecom Regulatory Authority of India) Entity & Template ID Support
-  // Required when destination country is India (+91)
   if (e164.startsWith('+91') && config.smsDltEntityId && config.smsDltTemplateId) {
     commandInput.Context = {
       'aws:dlt:entity-id': config.smsDltEntityId,
@@ -98,34 +115,32 @@ export async function sendAwsSmsOtp(input: SendSmsOtpInput): Promise<ProviderDel
       success: true,
       messageId: response.MessageId,
       statusCode: '200',
+      providerStatus: 'accepted',
+      diagnosticCategory: 'PROVIDER_PENDING',
     };
   } catch (err: unknown) {
     const error = err as { name?: string; message?: string; Code?: string; code?: string };
     const errCode = error.name || error.Code || error.code || 'SMS_DELIVERY_ERROR';
     const rawMessage = error.message || String(err);
 
-    // Sandbox restriction handling
-    const isSandboxRestriction =
-      rawMessage.toLowerCase().includes('not verified in the sms sandbox') ||
-      rawMessage.toLowerCase().includes('not verified in the sandbox') ||
-      rawMessage.toLowerCase().includes('is not verified in this account');
+    const classified = classifyAwsSmsError({
+      errorCode: errCode,
+      rawMessage,
+      maskedDestination: maskedPhone,
+      awsRegion: config.awsRegion,
+    });
 
-    let diagnosticMessage = rawMessage;
-    if (isSandboxRestriction) {
-      diagnosticMessage = `AWS SMS Sandbox Restriction: Destination number ${maskedPhone} is not verified in the AWS End User Messaging SMS sandbox. In sandbox mode, destination numbers must be verified in the AWS console before sending.`;
-    } else if (errCode === 'AccessDeniedException') {
-      diagnosticMessage = `AWS SMS Access Denied: Ensure IAM credentials have permissions for "sms-voice:SendTextMessage" in region "${config.awsRegion}".`;
-    } else if (errCode === 'ValidationException') {
-      diagnosticMessage = `AWS SMS Validation Error: ${rawMessage}`;
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn(`[AWS SMS Dev Hint] ${classified.developerHint}`);
     }
-
-    console.error(`[AWS SMS Error] [${errCode}]:`, diagnosticMessage);
 
     return {
       success: false,
-      errorCode: errCode,
-      errorMessage: diagnosticMessage,
-      isSandboxRestriction,
+      diagnosticCategory: classified.category,
+      errorCode: classified.errorCode,
+      errorMessage: classified.safeUserMessage,
+      safeErrorMessage: classified.safeUserMessage,
+      isSandboxRestriction: classified.isSandboxRestriction,
     };
   }
 }

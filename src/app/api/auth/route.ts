@@ -17,6 +17,12 @@ import {
   toAuthCategoryFields,
   toPublicEventChoice,
 } from '@/server/auth-login';
+import { OtpDeliveryError } from '@/server/otp/service';
+import {
+  DEMO_REVIEWER_EVENT_CODE,
+  isDemoReviewerAuthInput,
+  normalizeDemoReviewerAuthInput,
+} from '@/server/otp/demo-reviewer';
 import { createUserJwtToken } from '@/lib/jwt';
 
 const USER_ROLE_NAME = 'user';
@@ -26,7 +32,21 @@ export async function POST(request: Request) {
     const [body, err] = await parseBody(request, authRequestSchema);
     if (err) return err;
 
-    const { country_code, mobile_number, event_code, event_id, email, device_type, device_id, fcm_token } = body;
+    const normalizedInput = normalizeDemoReviewerAuthInput(body);
+    const {
+      country_code,
+      mobile_number,
+      event_id,
+      email,
+      device_type,
+      device_id,
+      fcm_token,
+    } = normalizedInput;
+    const event_code =
+      normalizedInput.event_code?.trim().toUpperCase() === DEMO_REVIEWER_EVENT_CODE
+        ? DEMO_REVIEWER_EVENT_CODE
+        : normalizedInput.event_code;
+    const isDemoReviewer = isDemoReviewerAuthInput(normalizedInput);
 
     const rolePromise = getRoleByName(USER_ROLE_NAME);
 
@@ -161,7 +181,7 @@ export async function POST(request: Request) {
         }),
       ]);
 
-      if (alreadyGuest) {
+      if (alreadyGuest && !isDemoReviewer) {
         const needs_fcm_token_sync = deviceStatus
           ? !deviceStatus.has_fcm_token
           : await needsFcmTokenSyncForUser(createdUser.user_id);
@@ -197,6 +217,7 @@ export async function POST(request: Request) {
         country_code: country_code ?? null,
         event_id: event.id,
         event_code: event.event_code ?? event_code ?? null,
+        purpose: 'login',
       });
 
       return ok(
@@ -209,7 +230,9 @@ export async function POST(request: Request) {
           event_code: event.event_code ?? event_code ?? null,
           requires_event_selection: false,
           event_count: 1,
-          otp: otpResult.otp,
+          ...(otpResult.otp ? { otp: otpResult.otp } : {}),
+          delivery_channel: otpResult.delivery_channel ?? otpChannel,
+          destination_masked: otpResult.destination_masked ?? null,
           otp_expires_at: otpResult.expires_at.toISOString(),
           ...category,
         },
@@ -218,6 +241,9 @@ export async function POST(request: Request) {
           : 'OTP sent; verify to continue'
       );
     } catch (e) {
+      if (e instanceof OtpDeliveryError) {
+        return e.httpStatus >= 500 ? serverError(e.message) : badRequest(e.message);
+      }
       if (e instanceof Error) {
         if (e.message === 'MOBILE_REGISTERED_DIFFERENT_ROLE') {
           return forbidden('Mobile number is registered with a different role');
@@ -229,12 +255,16 @@ export async function POST(request: Request) {
           return badRequest(e.message);
         }
         if (
+          e.message.includes('SendGrid') ||
           e.message.includes('AWS') ||
           e.message.includes('Sandbox') ||
           e.message.includes('Configuration Error') ||
           e.message.includes('SES') ||
           e.message.includes('SMS') ||
-          e.message.includes('E.164')
+          e.message.includes('E.164') ||
+          e.message.includes('Invalid international phone') ||
+          e.message.includes('Invalid Indian mobile') ||
+          e.message.includes('Invalid email address')
         ) {
           return badRequest(e.message);
         }

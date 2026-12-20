@@ -71,25 +71,78 @@ export function maskPhone(phone: string): string {
   return `${prefix}*****${suffix}`;
 }
 
+function normalizeDefaultCountryCode(defaultCountryCode?: string | null): string | null {
+  if (!defaultCountryCode) return null;
+  const digits = defaultCountryCode.replace(/[^\d]/g, '');
+  if (!digits) return null;
+  return `+${digits}`;
+}
+
 /**
  * Validate and normalize a phone number into strict E.164 international format.
- * Format: +[country code][subscriber number], up to 15 digits total.
+ * Handles Indian mobile numbers cleanly:
+ * - "+919511219268" / "+91 95112-19268" -> "+919511219268"
+ * - "919511219268" (with or without "+91" defaultCode) -> "+919511219268" (avoids double +91)
+ * - "9511219268" / "09511219268" (with "+91" or omitted defaultCode) -> "+919511219268"
+ * - Preserves non-Indian numbers when "+" or a non-Indian country code is provided.
  */
 export function normalizeE164(phone: string, defaultCountryCode?: string | null): string {
-  let cleaned = phone.trim().replace(/[\s\-\(\)\.]/g, '');
+  const trimmed = phone.trim();
+  if (!trimmed) {
+    throw new Error(
+      `Invalid international phone number "${phone}". Phone number must be in E.164 format (e.g., +919876543210 or +15551234567).`
+    );
+  }
+
+  // Reject alphabetic characters early (e.g. "95112abc68")
+  if (/[a-zA-Z]/.test(trimmed)) {
+    throw new Error(
+      `Invalid international phone number "${phone}". Phone number must contain digits only.`
+    );
+  }
+
+  let cleaned = trimmed.replace(/[\s\-\(\)\.]/g, '');
+  const normalizedCode = normalizeDefaultCountryCode(defaultCountryCode);
+
+  if (cleaned.startsWith('00')) {
+    // International dial prefix 00 -> +
+    cleaned = `+${cleaned.slice(2)}`;
+  }
 
   if (!cleaned.startsWith('+')) {
-    if (defaultCountryCode) {
-      const code = defaultCountryCode.trim().startsWith('+')
-        ? defaultCountryCode.trim()
-        : `+${defaultCountryCode.trim()}`;
-      // If cleaned phone starts with 0 (e.g. UK 07123456789), strip leading 0
-      if (cleaned.startsWith('0')) {
-        cleaned = cleaned.slice(1);
+    if (normalizedCode) {
+      if (normalizedCode === '+91') {
+        // Avoid double +91 if caller already supplied 91XXXXXXXXXX (12 digits)
+        if (/^91[6-9]\d{9}$/.test(cleaned)) {
+          cleaned = `+${cleaned}`;
+        } else {
+          if (cleaned.startsWith('0')) {
+            cleaned = cleaned.slice(1);
+          }
+          cleaned = `+91${cleaned}`;
+        }
+      } else {
+        if (cleaned.startsWith('0')) {
+          cleaned = cleaned.slice(1);
+        }
+        // Avoid duplicating country code if already prefixed
+        const rawCodeDigits = normalizedCode.slice(1);
+        if (cleaned.startsWith(rawCodeDigits) && cleaned.length > rawCodeDigits.length + 6) {
+          cleaned = `+${cleaned}`;
+        } else {
+          cleaned = `${normalizedCode}${cleaned}`;
+        }
       }
-      cleaned = `${code}${cleaned}`;
     } else {
-      cleaned = `+${cleaned}`;
+      // No defaultCountryCode supplied
+      if (/^91[6-9]\d{9}$/.test(cleaned)) {
+        cleaned = `+${cleaned}`;
+      } else if (/^0?[6-9]\d{9}$/.test(cleaned)) {
+        const tenDigit = cleaned.startsWith('0') ? cleaned.slice(1) : cleaned;
+        cleaned = `+91${tenDigit}`;
+      } else {
+        cleaned = `+${cleaned}`;
+      }
     }
   }
 
@@ -98,6 +151,13 @@ export function normalizeE164(phone: string, defaultCountryCode?: string | null)
   if (!e164Regex.test(cleaned)) {
     throw new Error(
       `Invalid international phone number "${phone}". Phone number must be in E.164 format (e.g., +919876543210 or +15551234567).`
+    );
+  }
+
+  // Country-specific validation for Indian (+91) mobile numbers: must be +91 followed by 10 digits [6-9]XXXXXXXXX
+  if (cleaned.startsWith('+91') && !/^\+91[6-9]\d{9}$/.test(cleaned)) {
+    throw new Error(
+      `Invalid Indian mobile number "${phone}". Expected 10 digits starting with 6-9 after +91.`
     );
   }
 

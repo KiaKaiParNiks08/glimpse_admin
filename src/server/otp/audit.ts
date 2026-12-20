@@ -1,6 +1,8 @@
 import prisma from '../prisma';
 import type { OtpDeliveryChannel } from './types';
 
+export type OtpAuditProviderName = 'SENDGRID' | 'AWS_SES' | 'AWS_SMS';
+
 export interface CreateAuditEntryInput {
   requestId: string;
   otpId?: string | null;
@@ -9,7 +11,19 @@ export interface CreateAuditEntryInput {
   deliveryChannel: OtpDeliveryChannel;
   destinationMasked: string;
   destinationCountry?: string | null;
-  provider: 'AWS_SES' | 'AWS_SMS';
+  provider: OtpAuditProviderName;
+}
+
+export interface CreateRejectedAuditEntryInput {
+  requestId: string;
+  userId?: string | null;
+  eventId?: string | null;
+  deliveryChannel: OtpDeliveryChannel;
+  destinationMasked: string;
+  destinationCountry?: string | null;
+  provider: OtpAuditProviderName;
+  errorCode: string;
+  errorMessage: string;
 }
 
 export interface UpdateAuditProviderResponseInput {
@@ -56,7 +70,33 @@ export async function recordAuditRequestAccepted(input: CreateAuditEntryInput): 
 }
 
 /**
- * Record AWS provider acceptance or delivery failure.
+ * Record application-level rejection (validation, cooldown, rate limit) in otp_audit_logs.
+ */
+export async function recordAuditRequestRejected(input: CreateRejectedAuditEntryInput): Promise<void> {
+  try {
+    await prisma.otp_audit_logs.create({
+      data: {
+        request_id: input.requestId,
+        user_id: input.userId || null,
+        event_id: input.eventId || null,
+        delivery_channel: input.deliveryChannel,
+        destination_masked: input.destinationMasked,
+        destination_country: input.destinationCountry || null,
+        status: 'REQUEST_REJECTED',
+        provider: input.provider,
+        error_code: input.errorCode,
+        error_message: input.errorMessage.slice(0, 500),
+        verification_outcome: 'FAILED',
+        attempts_count: 0,
+      },
+    });
+  } catch (err) {
+    console.error('[otp_audit_logs] Failed to record request rejected:', err);
+  }
+}
+
+/**
+ * Record provider acceptance or delivery failure.
  */
 export async function recordAuditProviderResponse(input: UpdateAuditProviderResponseInput): Promise<void> {
   try {
@@ -67,7 +107,7 @@ export async function recordAuditProviderResponse(input: UpdateAuditProviderResp
         provider_message_id: input.providerMessageId || null,
         provider_status_code: input.providerStatusCode || null,
         error_code: input.errorCode || null,
-        error_message: input.errorMessage || null,
+        error_message: input.errorMessage ? input.errorMessage.slice(0, 500) : null,
         updated_at: new Date(),
       },
     });

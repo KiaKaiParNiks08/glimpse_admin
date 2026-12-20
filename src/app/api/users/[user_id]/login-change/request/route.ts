@@ -14,7 +14,7 @@ import {
 } from '@/lib/api-response';
 import { getUserFromAuthorizationHeader, getAdminFromAuthorizationHeader } from '@/lib/jwt';
 import { findUserByEmail, findUserByMobileNumber } from '@/server/users';
-import { sendOtpForUser } from '@/server/otp/service';
+import { sendOtpForUser, OtpDeliveryError } from '@/server/otp/service';
 import prisma from '@/server/prisma';
 
 type RouteContext = { params: Promise<{ user_id: string }> };
@@ -62,6 +62,7 @@ export async function POST(request: Request, context: RouteContext) {
         userId: user.id,
         channel: 'email',
         destination: normalizedEmail,
+        purpose: 'login_change',
       });
     } else if (body.mobile_number) {
       const normalizedMobile = body.mobile_number.trim();
@@ -77,6 +78,7 @@ export async function POST(request: Request, context: RouteContext) {
         channel: 'sms',
         destination: normalizedMobile,
         countryCode,
+        purpose: 'login_change',
       });
     } else {
       return badRequest('Provide either email or mobile_number');
@@ -89,8 +91,10 @@ export async function POST(request: Request, context: RouteContext) {
       destination_masked: sendResult.destinationMasked,
     });
   } catch (e) {
+    if (e instanceof OtpDeliveryError) {
+      return e.httpStatus >= 500 ? serverError(e.message) : badRequest(e.message);
+    }
     console.error('[login-change/request] Error:', e);
-    const message = e instanceof Error ? e.message : 'Unable to request login change';
-    return serverError(message);
+    return serverError('Unable to request login change');
   }
 }

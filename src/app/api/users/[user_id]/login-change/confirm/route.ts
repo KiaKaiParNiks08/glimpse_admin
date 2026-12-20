@@ -79,6 +79,9 @@ export async function POST(request: Request, context: RouteContext) {
     });
 
     if (!verification.success) {
+      if (verification.reason === 'provider_error') {
+        return serverError(verification.errorMessage || 'Unable to verify OTP right now');
+      }
       return badRequest('Invalid or expired OTP');
     }
 
