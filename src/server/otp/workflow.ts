@@ -10,7 +10,7 @@ import {
 } from './crypto.ts';
 import { logOtpDiagnostic, sanitizeProviderErrorMessage } from './diagnostics.ts';
 import { DEMO_REVIEWER_OTP, isDemoReviewerDestination } from './demo-reviewer.ts';
-import { sendSendGridEmailOtp } from './providers/sendgrid.ts';
+import { sendSesEmailOtp } from './providers/aws-ses.ts';
 import { sendAwsSmsOtp } from './providers/aws-sms.ts';
 import type { OtpAuditProviderName } from './audit.ts';
 import type {
@@ -156,10 +156,10 @@ function getSafeMaskedPreview(channel: OtpDeliveryChannel, destination: string):
 
 function resolveProviderName(
   channel: OtpDeliveryChannel,
-  emailProvider: 'sendgrid' | 'aws_ses'
+  _emailProvider: 'aws_ses'
 ): OtpAuditProviderName {
   if (channel === 'email') {
-    return emailProvider === 'aws_ses' ? 'AWS_SES' : 'SENDGRID';
+    return 'AWS_SES';
   }
   return 'AWS_SMS';
 }
@@ -168,8 +168,7 @@ function classifyConfigError(message: string): OtpDiagnosticCategory {
   const lower = message.toLowerCase();
   if (
     lower.includes('aws_access_key_id') ||
-    lower.includes('aws_secret_access_key') ||
-    lower.includes('sendgrid_api_key')
+    lower.includes('aws_secret_access_key')
   ) {
     return 'AUTH_FAILED';
   }
@@ -181,7 +180,7 @@ export async function sendOtpWorkflow(
   runtime: OtpWorkflowRuntime
 ): Promise<SendOtpResult> {
   const config = getOtpConfig();
-  const { store, fetchImpl = fetch, generateRequestId } = runtime;
+  const { store, generateRequestId } = runtime;
   const { userId, channel, destination, countryCode, eventId, eventCode } = options;
   const purpose: OtpPurpose = options.purpose ?? 'login';
   const requestId = generateRequestId ? generateRequestId() : globalThis.crypto.randomUUID();
@@ -332,7 +331,7 @@ export async function sendOtpWorkflow(
     provider,
   });
 
-  // 9. Dispatch via active provider (SendGrid for Email, AWS End User Messaging for SMS)
+  // 9. Dispatch via active AWS provider (AWS SES for Email, AWS End User Messaging for SMS)
   // For the seeded store-review demo account, skip external SMS/email calls and accept static OTP 123456.
   let deliveryResult: ProviderDeliveryResult;
   try {
@@ -344,25 +343,13 @@ export async function sendOtpWorkflow(
         providerStatus: 'accepted',
       };
     } else if (channel === 'email') {
-      if (config.emailProvider === 'aws_ses') {
-        if (!runtime.sendAwsSesEmail) {
-          throw new Error('AWS SES provider not configured');
-        }
-        deliveryResult = await runtime.sendAwsSesEmail({
-          toEmail: formattedDestination,
-          otp: plainOtp,
-          branding,
-          expiryMinutes: config.otpExpiryMinutes,
-        });
-      } else {
-        deliveryResult = await sendSendGridEmailOtp({
-          toEmail: formattedDestination,
-          otp: plainOtp,
-          branding,
-          expiryMinutes: config.otpExpiryMinutes,
-          fetchImpl,
-        });
-      }
+      const emailSender = runtime.sendAwsSesEmail ?? sendSesEmailOtp;
+      deliveryResult = await emailSender({
+        toEmail: formattedDestination,
+        otp: plainOtp,
+        branding,
+        expiryMinutes: config.otpExpiryMinutes,
+      });
     } else {
       const smsSender = runtime.sendAwsSms ?? sendAwsSmsOtp;
       deliveryResult = await smsSender({
@@ -504,7 +491,7 @@ export async function verifyOtpWorkflow(
     const maskedDest = record.destination_masked || 'unknown';
     const correlationId = record.request_id || record.id;
     const audit = record.request_id ? await tx.findAuditByRequestId(record.request_id) : null;
-    const provider = audit?.provider || (record.delivery_channel === 'email' ? 'SENDGRID' : 'AWS_SMS');
+    const provider = audit?.provider || (record.delivery_channel === 'email' ? 'AWS_SES' : 'AWS_SMS');
 
     if (record.expires_at < now) {
       logOtpDiagnostic({

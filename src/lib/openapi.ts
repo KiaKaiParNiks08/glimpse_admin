@@ -229,7 +229,7 @@ export function getOpenApiSpec(serverUrl: string) {
                           event_category: { type: 'string', nullable: true, example: 'Wedding' },
                           event_type: { type: 'string', nullable: true, example: 'wedding' },
                           show_wedding_side: { type: 'boolean', example: true },
-                          delivery_channel: { type: 'string', enum: ['email', 'sms'], description: 'Channel used to dispatch OTP (SendGrid for email, AWS SMS for sms)' },
+                          delivery_channel: { type: 'string', enum: ['email', 'sms'], description: 'Channel used to dispatch OTP (AWS SES for email, AWS SMS for sms)' },
                           destination_masked: { type: 'string', nullable: true, example: 'ja***e@company.com' },
                           otp_expires_at: { type: 'string', format: 'date-time' },
                         },
@@ -311,7 +311,7 @@ export function getOpenApiSpec(serverUrl: string) {
         post: {
           summary: 'Resend OTP',
           security: [],
-          description: 'Generates and dispatches a new OTP via SendGrid (email) or AWS SMS for the given user.',
+          description: 'Generates and dispatches a new OTP via AWS SES (email) or AWS SMS for the given user.',
           tags: ['Auth'],
           requestBody: {
             required: true,

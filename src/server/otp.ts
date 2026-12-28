@@ -26,7 +26,7 @@ export function generateOtp(): string {
 }
 
 /**
- * Creates, securely hashes, records, and dispatches an OTP via SendGrid (email) or AWS End User Messaging SMS.
+ * Creates, securely hashes, records, and dispatches an OTP via Amazon SES (email) or AWS End User Messaging SMS.
  */
 export async function createOtpForUser(
   options: CreateOtpForUserOptions

@@ -174,11 +174,9 @@ export default function PrivacyPolicyPage() {
                 <strong>Amazon Web Services (AWS):</strong> Managed PostgreSQL database hosting,{' '}
                 <strong>AWS S3</strong> cloud media storage (with presigned/signed access URLs and
                 optional server-side image watermarking), <strong>AWS Rekognition</strong> (for
-                opt-in face matching and automated 18+ safety moderation), and{' '}
+                opt-in face matching and automated 18+ safety moderation),{' '}
+                <strong>Amazon SES</strong> (for transactional email OTP delivery), and{' '}
                 <strong>AWS End User Messaging SMS</strong> (for transactional SMS OTP delivery).
-              </li>
-              <li>
-                <strong>Twilio SendGrid:</strong> Transactional email OTP delivery.
               </li>
               <li>
                 <strong>Google Firebase (FCM):</strong> Push notification delivery to iOS and Android

@@ -139,7 +139,7 @@ const prismaOtpStore: OtpWorkflowStore = {
 };
 
 /**
- * Request, store, and dispatch a secure OTP via AWS End User Messaging SMS or SendGrid Email.
+ * Request, store, and dispatch a secure OTP via AWS End User Messaging SMS or Amazon SES Email.
  */
 export async function sendOtpForUser(options: SendOtpOptions): Promise<SendOtpResult> {
   return sendOtpWorkflow(options, {

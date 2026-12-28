@@ -1,9 +1,7 @@
 import type { OtpConfig, OtpDeliveryChannel, OtpEmailProvider, OtpSmsProvider } from './types.ts';
 
 function resolveEmailProvider(): OtpEmailProvider {
-  const raw = process.env.OTP_EMAIL_PROVIDER?.trim().toLowerCase();
-  if (raw === 'aws_ses' || raw === 'ses') return 'aws_ses';
-  return 'sendgrid';
+  return 'aws_ses';
 }
 
 function resolveSmsProvider(): OtpSmsProvider {
@@ -23,20 +21,12 @@ export function getOtpConfig(): OtpConfig {
     emailProvider: resolveEmailProvider(),
     smsProvider: resolveSmsProvider(),
 
-    // SendGrid Email
-    sendgridApiKey: process.env.SENDGRID_API_KEY?.trim() || undefined,
-    sendgridFromEmail:
-      process.env.SENDGRID_FROM_EMAIL?.trim() ||
-      process.env.AWS_SES_FROM_EMAIL?.trim() ||
-      'noreply@glimpseapp.com',
-    sendgridFromName: process.env.SENDGRID_FROM_NAME?.trim() || 'Glimpse',
-
     // AWS Credentials & Region
     awsRegion: process.env.AWS_REGION?.trim() || 'us-east-1',
     awsAccessKeyId: process.env.AWS_ACCESS_KEY_ID?.trim(),
     awsSecretAccessKey: process.env.AWS_SECRET_ACCESS_KEY?.trim(),
 
-    // AWS SES Email (Optional)
+    // AWS SES Email
     sesFromEmail: process.env.AWS_SES_FROM_EMAIL?.trim() || 'noreply@glimpseapp.com',
     sesFromName: process.env.AWS_SES_FROM_NAME?.trim() || 'Glimpse Verification',
     sesConfigurationSet: process.env.AWS_SES_CONFIGURATION_SET?.trim() || undefined,
@@ -68,7 +58,7 @@ export function getOtpConfig(): OtpConfig {
 }
 
 /**
- * Validates configuration for active OTP delivery providers (SendGrid / AWS SES & AWS SMS)
+ * Validates configuration for active OTP delivery providers (AWS SES & AWS SMS)
  * without exposing secret credentials.
  */
 export function validateOtpDeliveryConfig(channel?: OtpDeliveryChannel): void {
@@ -80,24 +70,15 @@ export function validateOtpDeliveryConfig(channel?: OtpDeliveryChannel): void {
   }
 
   if (!channel || channel === 'email') {
-    if (config.emailProvider === 'sendgrid') {
-      if (!config.sendgridApiKey || config.sendgridApiKey.length < 10) {
-        errors.push('SENDGRID_API_KEY is missing or invalid');
-      }
-      if (!config.sendgridFromEmail || !config.sendgridFromEmail.includes('@')) {
-        errors.push('SENDGRID_FROM_EMAIL must be a valid email address');
-      }
-    } else {
-      if (!config.awsRegion) errors.push('AWS_REGION is required');
-      if (!config.awsAccessKeyId || config.awsAccessKeyId.length < 5) {
-        errors.push('AWS_ACCESS_KEY_ID is missing or invalid');
-      }
-      if (!config.awsSecretAccessKey || config.awsSecretAccessKey.length < 10) {
-        errors.push('AWS_SECRET_ACCESS_KEY is missing or invalid');
-      }
-      if (!config.sesFromEmail || !config.sesFromEmail.includes('@')) {
-        errors.push('AWS_SES_FROM_EMAIL must be a valid email address');
-      }
+    if (!config.awsRegion) errors.push('AWS_REGION is required');
+    if (!config.awsAccessKeyId || config.awsAccessKeyId.length < 5) {
+      errors.push('AWS_ACCESS_KEY_ID is missing or invalid');
+    }
+    if (!config.awsSecretAccessKey || config.awsSecretAccessKey.length < 10) {
+      errors.push('AWS_SECRET_ACCESS_KEY is missing or invalid');
+    }
+    if (!config.sesFromEmail || !config.sesFromEmail.includes('@')) {
+      errors.push('AWS_SES_FROM_EMAIL must be a valid email address');
     }
   }
 

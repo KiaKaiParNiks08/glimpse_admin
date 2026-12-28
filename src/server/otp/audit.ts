@@ -1,7 +1,7 @@
 import prisma from '../prisma';
 import type { OtpDeliveryChannel } from './types';
 
-export type OtpAuditProviderName = 'SENDGRID' | 'AWS_SES' | 'AWS_SMS';
+export type OtpAuditProviderName = 'AWS_SES' | 'AWS_SMS';
 
 export interface CreateAuditEntryInput {
   requestId: string;

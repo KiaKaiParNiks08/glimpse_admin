@@ -5,6 +5,5 @@ export * from './diagnostics';
 export * from './audit';
 export * from './service';
 export * from './templates/email-template';
-export * from './providers/sendgrid';
 export * from './providers/aws-ses';
 export * from './providers/aws-sms';

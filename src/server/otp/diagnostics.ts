@@ -14,7 +14,7 @@ export interface OtpDiagnosticEvent {
 }
 
 /**
- * Strip AWS access keys, SendGrid keys, Bearer/Basic credentials, and ARNs
+ * Strip AWS access keys, Bearer/Basic credentials, and token secrets
  * so diagnostic logs and client-facing errors never expose sensitive credentials.
  */
 export function sanitizeProviderErrorMessage(raw: string): string {

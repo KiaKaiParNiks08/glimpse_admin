@@ -255,7 +255,6 @@ export async function POST(request: Request) {
           return badRequest(e.message);
         }
         if (
-          e.message.includes('SendGrid') ||
           e.message.includes('AWS') ||
           e.message.includes('Sandbox') ||
           e.message.includes('Configuration Error') ||

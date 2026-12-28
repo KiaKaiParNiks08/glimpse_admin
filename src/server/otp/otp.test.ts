@@ -11,7 +11,7 @@ import {
 } from './crypto.ts';
 import { validateOtpDeliveryConfig } from './config.ts';
 import { renderOtpEmail, DEFAULT_BRANDING, BRAND_GUIDELINES } from './templates/email-template.ts';
-import { sendSendGridEmailOtp } from './providers/sendgrid.ts';
+import { sendSesEmailOtp } from './providers/aws-ses.ts';
 import { sendAwsSmsOtp, buildOtpSmsBody } from './providers/aws-sms.ts';
 import { sanitizeProviderErrorMessage } from './diagnostics.ts';
 import {
@@ -158,94 +158,123 @@ describe('Dynamic Email Template & Branding', () => {
   });
 });
 
-describe('SendGrid & AWS Configuration Validation', () => {
-  test('validates required SendGrid email configuration without leaking secrets', () => {
+describe('AWS SES & AWS SMS Configuration Validation', () => {
+  test('validates required AWS SES email configuration without leaking secrets', () => {
     const origEmailProvider = process.env.OTP_EMAIL_PROVIDER;
-    const origSgKey = process.env.SENDGRID_API_KEY;
-    const origSgFrom = process.env.SENDGRID_FROM_EMAIL;
+    const origRegion = process.env.AWS_REGION;
+    const origKey = process.env.AWS_ACCESS_KEY_ID;
+    const origSecret = process.env.AWS_SECRET_ACCESS_KEY;
+    const origSesFrom = process.env.AWS_SES_FROM_EMAIL;
 
     try {
-      process.env.OTP_EMAIL_PROVIDER = 'sendgrid';
-      process.env.SENDGRID_API_KEY = 'SG.test_valid_key_placeholder_1234567890';
-      process.env.SENDGRID_FROM_EMAIL = 'noreply@glimpseapp.com';
+      process.env.OTP_EMAIL_PROVIDER = 'aws_ses';
+      process.env.AWS_REGION = 'us-east-1';
+      process.env.AWS_ACCESS_KEY_ID = 'AKIAIOSFODNN7EXAMPLE';
+      process.env.AWS_SECRET_ACCESS_KEY = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';
+      process.env.AWS_SES_FROM_EMAIL = 'noreply@glimpseapp.com';
 
       assert.doesNotThrow(() => validateOtpDeliveryConfig('email'));
 
-      process.env.SENDGRID_API_KEY = '';
+      process.env.AWS_SECRET_ACCESS_KEY = '';
       assert.throws(
         () => validateOtpDeliveryConfig('email'),
         (err: Error) => {
-          assert.ok(err.message.includes('SENDGRID_API_KEY is missing or invalid'));
+          assert.ok(err.message.includes('AWS_SECRET_ACCESS_KEY is missing or invalid'));
           return true;
         }
       );
 
-      process.env.SENDGRID_API_KEY = 'SG.test_valid_key_placeholder_1234567890';
-      process.env.SENDGRID_FROM_EMAIL = 'invalid-email';
+      process.env.AWS_SECRET_ACCESS_KEY = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';
+      process.env.AWS_SES_FROM_EMAIL = 'invalid-email';
       assert.throws(
         () => validateOtpDeliveryConfig('email'),
-        /SENDGRID_FROM_EMAIL must be a valid email address/
+        /AWS_SES_FROM_EMAIL must be a valid email address/
       );
     } finally {
       process.env.OTP_EMAIL_PROVIDER = origEmailProvider;
-      process.env.SENDGRID_API_KEY = origSgKey;
-      process.env.SENDGRID_FROM_EMAIL = origSgFrom;
+      process.env.AWS_REGION = origRegion;
+      process.env.AWS_ACCESS_KEY_ID = origKey;
+      process.env.AWS_SECRET_ACCESS_KEY = origSecret;
+      process.env.AWS_SES_FROM_EMAIL = origSesFrom;
     }
   });
 
-  test('dispatches email via SendGrid REST API and handles auth errors safely', async () => {
+  test('dispatches email via Amazon SES SDK and maps AccessDenied and sandbox errors safely', async () => {
     const origEmailProvider = process.env.OTP_EMAIL_PROVIDER;
-    const origSgKey = process.env.SENDGRID_API_KEY;
-    const origSgFrom = process.env.SENDGRID_FROM_EMAIL;
+    const origRegion = process.env.AWS_REGION;
+    const origKey = process.env.AWS_ACCESS_KEY_ID;
+    const origSecret = process.env.AWS_SECRET_ACCESS_KEY;
+    const origSesFrom = process.env.AWS_SES_FROM_EMAIL;
 
     try {
-      process.env.OTP_EMAIL_PROVIDER = 'sendgrid';
-      process.env.SENDGRID_API_KEY = 'SG.super_secret_sendgrid_key_999999999';
-      process.env.SENDGRID_FROM_EMAIL = 'noreply@glimpseapp.com';
+      process.env.OTP_EMAIL_PROVIDER = 'aws_ses';
+      process.env.AWS_REGION = 'us-east-1';
+      process.env.AWS_ACCESS_KEY_ID = 'AKIAIOSFODNN7EXAMPLE';
+      process.env.AWS_SECRET_ACCESS_KEY = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';
+      process.env.AWS_SES_FROM_EMAIL = 'noreply@glimpseapp.com';
 
-      let capturedUrl = '';
-      let capturedAuth = '';
-      let capturedBody: Record<string, unknown> = {};
+      let capturedTo: string[] | undefined;
+      let capturedSubject = '';
 
-      const okRes = await sendSendGridEmailOtp({
+      const okRes = await sendSesEmailOtp({
         toEmail: 'guest@example.com',
         otp: '654321',
         branding: DEFAULT_BRANDING,
         expiryMinutes: 5,
-        fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
-          capturedUrl = String(url);
-          capturedAuth = (init?.headers as Record<string, string>)?.Authorization || '';
-          capturedBody = JSON.parse(String(init?.body || '{}'));
-          return new Response(null, {
-            status: 202,
-            headers: { 'x-message-id': 'sg-msg-123' },
-          });
-        }) as typeof fetch,
+        clientOverride: {
+          async send(cmd) {
+            capturedTo = cmd.input.Destination?.ToAddresses;
+            capturedSubject = cmd.input.Message?.Subject?.Data || '';
+            return { MessageId: 'ses-msg-123' };
+          },
+        },
       });
 
       assert.equal(okRes.success, true);
-      assert.equal(okRes.messageId, 'sg-msg-123');
-      assert.equal(capturedUrl, 'https://api.sendgrid.com/v3/mail/send');
-      assert.equal(capturedAuth, 'Bearer SG.super_secret_sendgrid_key_999999999');
-      assert.equal(capturedBody.subject, 'Glimpse: Your Verification Code is 654321');
+      assert.equal(okRes.messageId, 'ses-msg-123');
+      assert.deepEqual(capturedTo, ['guest@example.com']);
+      assert.equal(capturedSubject, 'Glimpse: Your Verification Code is 654321');
 
-      const failRes = await sendSendGridEmailOtp({
+      const deniedRes = await sendSesEmailOtp({
         toEmail: 'guest@example.com',
         otp: '654321',
         branding: DEFAULT_BRANDING,
-        fetchImpl: (async () =>
-          new Response(JSON.stringify({ errors: [{ message: 'Unauthorized' }] }), {
-            status: 401,
-          })) as typeof fetch,
+        clientOverride: {
+          async send() {
+            const err = new Error('User is not authorized to perform: ses:SendEmail with AKIAIOSFODNN7EXAMPLE');
+            err.name = 'AccessDenied';
+            throw err;
+          },
+        },
       });
 
-      assert.equal(failRes.success, false);
-      assert.equal(failRes.errorCode, 'SENDGRID_401');
-      assert.ok(!failRes.errorMessage?.includes('super_secret_sendgrid_key'));
+      assert.equal(deniedRes.success, false);
+      assert.equal(deniedRes.errorCode, 'AccessDenied');
+      assert.equal(deniedRes.diagnosticCategory, 'AUTH_FAILED');
+      assert.ok(!deniedRes.errorMessage?.includes('AKIAIOSFODNN7EXAMPLE'));
+
+      const sandboxRes = await sendSesEmailOtp({
+        toEmail: 'guest@example.com',
+        otp: '654321',
+        branding: DEFAULT_BRANDING,
+        clientOverride: {
+          async send() {
+            const err = new Error('Email address is not verified.');
+            err.name = 'MessageRejected';
+            throw err;
+          },
+        },
+      });
+
+      assert.equal(sandboxRes.success, false);
+      assert.equal(sandboxRes.isSandboxRestriction, true);
+      assert.equal(sandboxRes.diagnosticCategory, 'TRIAL_UNVERIFIED_RECIPIENT');
     } finally {
       process.env.OTP_EMAIL_PROVIDER = origEmailProvider;
-      process.env.SENDGRID_API_KEY = origSgKey;
-      process.env.SENDGRID_FROM_EMAIL = origSgFrom;
+      process.env.AWS_REGION = origRegion;
+      process.env.AWS_ACCESS_KEY_ID = origKey;
+      process.env.AWS_SECRET_ACCESS_KEY = origSecret;
+      process.env.AWS_SES_FROM_EMAIL = origSesFrom;
     }
   });
 
@@ -568,7 +597,7 @@ function withAwsSmsEnv(fn: () => Promise<void>): Promise<void> {
   });
 }
 
-describe('AWS SMS & SendGrid OTP Workflow (Mocked - 12 Scenarios)', () => {
+describe('AWS SMS & AWS SES OTP Workflow (Mocked - 12 Scenarios)', () => {
   test('1. Valid SMS OTP send to +91 Indian number hashes OTP and audits PROVIDER_ACCEPTED', async () => {
     await withAwsSmsEnv(async () => {
       const { store, otps, audits } = createMockWorkflowStore();
@@ -962,7 +991,7 @@ describe('AWS SMS & SendGrid OTP Workflow (Mocked - 12 Scenarios)', () => {
     assert.equal(isDemoReviewerAuthInput(normalized), true);
   });
 
-  test('14. Demo store-review SMS/email OTP uses static 123456 without calling AWS or SendGrid and bypasses cooldown', async () => {
+  test('14. Demo store-review SMS/email OTP uses static 123456 without calling AWS SMS or SES and bypasses cooldown', async () => {
     await withAwsSmsEnv(async () => {
       const future = new Date(Date.now() + 55 * 1000);
       const oldOtps: OtpRecordRow[] = Array.from({ length: 12 }, (_, idx) => ({
@@ -983,7 +1012,7 @@ describe('AWS SMS & SendGrid OTP Workflow (Mocked - 12 Scenarios)', () => {
 
       const { store, otps, audits } = createMockWorkflowStore({ otps: oldOtps });
       let smsCalled = false;
-      let emailFetchCalled = false;
+      let emailCalled = false;
 
       // SMS channel for +91 9191919191
       const smsRes = await sendOtpWorkflow(
@@ -999,15 +1028,15 @@ describe('AWS SMS & SendGrid OTP Workflow (Mocked - 12 Scenarios)', () => {
             smsCalled = true;
             return { success: true };
           },
-          fetchImpl: async () => {
-            emailFetchCalled = true;
-            return new Response(null, { status: 202 });
+          sendAwsSesEmail: async () => {
+            emailCalled = true;
+            return { success: true };
           },
         }
       );
 
       assert.equal(smsCalled, false);
-      assert.equal(emailFetchCalled, false);
+      assert.equal(emailCalled, false);
       assert.equal(smsRes.deliveryChannel, 'sms');
       assert.equal(smsRes.destinationMasked, '+91*****9191');
       assert.equal(smsRes.otp, undefined);
@@ -1033,14 +1062,14 @@ describe('AWS SMS & SendGrid OTP Workflow (Mocked - 12 Scenarios)', () => {
         },
         {
           store,
-          fetchImpl: async () => {
-            emailFetchCalled = true;
-            return new Response(null, { status: 202 });
+          sendAwsSesEmail: async () => {
+            emailCalled = true;
+            return { success: true };
           },
         }
       );
 
-      assert.equal(emailFetchCalled, false);
+      assert.equal(emailCalled, false);
       assert.equal(emailRes.deliveryChannel, 'email');
       assert.equal(emailRes.destinationMasked, 'de***t@gmail.com');
 

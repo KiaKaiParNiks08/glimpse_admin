@@ -1,5 +1,5 @@
 export type OtpDeliveryChannel = 'email' | 'sms';
-export type OtpEmailProvider = 'sendgrid' | 'aws_ses';
+export type OtpEmailProvider = 'aws_ses';
 export type OtpSmsProvider = 'aws_sms';
 export type OtpPurpose = 'login' | 'resend' | 'login_change' | 'generic';
 
@@ -30,15 +30,11 @@ export interface EventBranding {
 export interface OtpConfig {
   emailProvider: OtpEmailProvider;
   smsProvider: OtpSmsProvider;
-  // SendGrid Email
-  sendgridApiKey?: string;
-  sendgridFromEmail: string;
-  sendgridFromName: string;
   // AWS Credentials & Region
   awsRegion: string;
   awsAccessKeyId?: string;
   awsSecretAccessKey?: string;
-  // AWS SES Email (Optional)
+  // AWS SES Email
   sesFromEmail: string;
   sesFromName: string;
   sesConfigurationSet?: string;
