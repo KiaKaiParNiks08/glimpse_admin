@@ -1,72 +1,166 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  ACTIVE_SESSION_TTL_MS,
+  DEFAULT_CHUNK_SIZE,
+  MAX_CHUNK_SIZE,
+  UNSTARTED_SESSION_TTL_MS,
+  buildIncompleteChunksErrorBody,
+  computeChunkProgress,
+  deriveUploadSessionStatus,
+  getEffectiveExpiresAt,
+  getExpectedChunkLength,
+  isUploadSessionExpired,
+  parseOptionalContentLength,
+  type UploadSessionLike,
+} from './upload-session-logic.ts';
 
-const DEFAULT_CHUNK_SIZE = 2 * 1024 * 1024; // 2 MiB
-const MAX_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MiB
+function makeSession(overrides: Partial<UploadSessionLike> = {}): UploadSessionLike {
+  const now = new Date();
+  return {
+    id: 'up_test123',
+    file_size: 1024,
+    chunk_size: DEFAULT_CHUNK_SIZE,
+    total_chunks: 1,
+    received_bytes: 0,
+    next_chunk_index: 0,
+    status: 'pending',
+    expires_at: null,
+    created_at: now,
+    updated_at: now,
+    ...overrides,
+  };
+}
 
-test('resumable upload contracts and calculations', async (t) => {
+test('resumable upload contracts and reliability logic', async (t) => {
   await t.test('default chunk size and max chunk size comply with client expectations', () => {
     assert.equal(DEFAULT_CHUNK_SIZE, 2097152); // 2 MiB
     assert.equal(MAX_CHUNK_SIZE, 8388608); // 8 MiB
   });
 
-  await t.test('total chunk calculation accurately divides files', () => {
-    const calc = (fileSize: number, chunkSize: number = DEFAULT_CHUNK_SIZE) =>
-      Math.max(1, Math.ceil(fileSize / chunkSize));
-
-    assert.equal(calc(1024), 1); // 1 KB -> 1 chunk
-    assert.equal(calc(2097152), 1); // Exact 2 MiB -> 1 chunk
-    assert.equal(calc(2097153), 2); // 2 MiB + 1 byte -> 2 chunks
-    assert.equal(calc(5242880), 3); // 5 MiB -> 3 chunks
-    assert.equal(calc(50 * 1024 * 1024), 25); // 50 MiB -> 25 chunks
+  await t.test('expected chunk length calculates exact slice boundaries', () => {
+    const fileSize = 5242880; // 5 MiB (3 chunks of 2 MiB, 2 MiB, 1 MiB)
+    assert.equal(getExpectedChunkLength(fileSize, DEFAULT_CHUNK_SIZE, 0), 2097152);
+    assert.equal(getExpectedChunkLength(fileSize, DEFAULT_CHUNK_SIZE, 1), 2097152);
+    assert.equal(getExpectedChunkLength(fileSize, DEFAULT_CHUNK_SIZE, 2), 1048576);
+    assert.equal(getExpectedChunkLength(fileSize, DEFAULT_CHUNK_SIZE, 3), 0);
   });
 
-  await t.test('contiguous chunk index tracking identifies lowest missing chunk', () => {
-    const computeNextChunk = (receivedIndices: number[]) => {
-      const set = new Set(receivedIndices);
-      let next = 0;
-      while (set.has(next)) {
-        next++;
-      }
-      return next;
-    };
+  await t.test('single-chunk upload under 2 MiB reaches ready state after chunk 0 PUT', () => {
+    const session = makeSession({ file_size: 345678, total_chunks: 1 });
+    const zeroProgress = computeChunkProgress([], 345678, 1);
+    assert.equal(zeroProgress.is_ready, false);
+    assert.equal(deriveUploadSessionStatus(session, zeroProgress), 'pending');
 
-    assert.equal(computeNextChunk([]), 0);
-    assert.equal(computeNextChunk([0]), 1);
-    assert.equal(computeNextChunk([0, 1]), 2);
-    // Out of order: chunk 0 and 2 received, chunk 1 missing -> expects 1
-    assert.equal(computeNextChunk([0, 2]), 1);
-    // Once 1 arrives:
-    assert.equal(computeNextChunk([0, 2, 1]), 3);
+    const oneProgress = computeChunkProgress([{ chunk_index: 0, byte_length: 345678 }], 345678, 1);
+    assert.equal(oneProgress.is_ready, true);
+    assert.equal(oneProgress.received_bytes, 345678);
+    assert.equal(oneProgress.next_chunk_index, 1);
+    assert.deepEqual(oneProgress.received_chunk_indexes, [0]);
+    assert.equal(deriveUploadSessionStatus(session, oneProgress), 'ready');
   });
 
-  await t.test('idempotent chunk re-upload does not duplicate byte length', () => {
-    const chunkStore = new Map<number, number>();
-    const saveChunk = (index: number, length: number) => {
-      chunkStore.set(index, length); // Overwrites
-      return Array.from(chunkStore.values()).reduce((acc, len) => acc + len, 0);
-    };
-
-    assert.equal(saveChunk(0, 2097152), 2097152);
-    // Re-uploading chunk 0 should yield identical total length
-    assert.equal(saveChunk(0, 2097152), 2097152);
-    // Uploading chunk 1
-    assert.equal(saveChunk(1, 1048576), 2097152 + 1048576);
+  await t.test('zero PUTs builds standard 400 INCOMPLETE_CHUNKS payload without throwing', () => {
+    const progress = computeChunkProgress([], 3456789, 2);
+    const body = buildIncompleteChunksErrorBody('up_abc123', 3456789, progress);
+    assert.deepEqual(body, {
+      code: 'INCOMPLETE_CHUNKS',
+      message: 'Upload is not finished yet. Please retry.',
+      data: {
+        upload_id: 'up_abc123',
+        received_chunks: 0,
+        expected_chunks: 2,
+        received_bytes: 0,
+        file_size: 3456789,
+        next_chunk_index: 0,
+      },
+    });
   });
 
-  await t.test('chunk assembly reconstructs original binary payload', () => {
-    const originalText = 'Hello World from Glimpse Resumable Upload Queue!';
-    const fullBuffer = Buffer.from(originalText, 'utf-8');
+  await t.test('idempotent duplicate chunk rows never double-count received_bytes when deduplicated', () => {
+    const store = new Map<number, number>();
+    store.set(0, 2097152);
+    store.set(0, 2097152); // duplicate PUT chunk 0
 
-    // Split into 3 small chunks
-    const chunk0 = fullBuffer.subarray(0, 15);
-    const chunk1 = fullBuffer.subarray(15, 30);
-    const chunk2 = fullBuffer.subarray(30);
+    const rows = Array.from(store.entries()).map(([chunk_index, byte_length]) => ({
+      chunk_index,
+      byte_length,
+    }));
+    const progress = computeChunkProgress(rows, 3000000, 2);
+    assert.equal(progress.received_bytes, 2097152);
+    assert.equal(progress.next_chunk_index, 1);
+    assert.equal(progress.is_ready, false);
 
-    const chunks = [chunk0, chunk1, chunk2];
-    const assembled = Buffer.concat(chunks);
+    store.set(1, 3000000 - 2097152);
+    const completeProgress = computeChunkProgress(
+      Array.from(store.entries()).map(([chunk_index, byte_length]) => ({
+        chunk_index,
+        byte_length,
+      })),
+      3000000,
+      2
+    );
+    assert.equal(completeProgress.is_ready, true);
+    assert.equal(completeProgress.received_bytes, 3000000);
+    assert.equal(completeProgress.next_chunk_index, 2);
+  });
 
-    assert.equal(assembled.toString('utf-8'), originalText);
-    assert.equal(assembled.length, fullBuffer.length);
+  await t.test('optional Content-Length allows omitted header (Dio stream) and rejects invalid/oversized values', () => {
+    assert.deepEqual(parseOptionalContentLength(null), { present: false });
+    assert.deepEqual(parseOptionalContentLength(''), { present: false });
+    assert.deepEqual(parseOptionalContentLength('2097152'), {
+      present: true,
+      ok: true,
+      value: 2097152,
+    });
+    const tooLarge = parseOptionalContentLength(String(MAX_CHUNK_SIZE + 1));
+    assert.equal(tooLarge.present, true);
+    if (tooLarge.present && !tooLarge.ok) {
+      assert.equal(tooLarge.status, 413);
+    }
+    const invalid = parseOptionalContentLength('abc');
+    assert.equal(invalid.present, true);
+    if (invalid.present && !invalid.ok) {
+      assert.equal(invalid.status, 400);
+    }
+  });
+
+  await t.test('session TTL expires unstarted sessions at 2h, active at 24h, and never expires completed sessions', () => {
+    const start = new Date('2026-12-28T10:00:00.000Z');
+    const unstarted = makeSession({ created_at: start, updated_at: start, received_bytes: 0 });
+    assert.equal(
+      getEffectiveExpiresAt(unstarted).getTime(),
+      start.getTime() + UNSTARTED_SESSION_TTL_MS
+    );
+    assert.equal(
+      isUploadSessionExpired(unstarted, new Date(start.getTime() + UNSTARTED_SESSION_TTL_MS - 1000)),
+      false
+    );
+    assert.equal(
+      isUploadSessionExpired(unstarted, new Date(start.getTime() + UNSTARTED_SESSION_TTL_MS + 1000)),
+      true
+    );
+
+    const active = makeSession({
+      status: 'in_progress',
+      received_bytes: 2097152,
+      created_at: start,
+      updated_at: start,
+    });
+    assert.equal(getEffectiveExpiresAt(active).getTime(), start.getTime() + ACTIVE_SESSION_TTL_MS);
+    assert.equal(
+      isUploadSessionExpired(active, new Date(start.getTime() + UNSTARTED_SESSION_TTL_MS + 1000)),
+      false
+    );
+    assert.equal(
+      isUploadSessionExpired(active, new Date(start.getTime() + ACTIVE_SESSION_TTL_MS + 1000)),
+      true
+    );
+
+    const completed = makeSession({
+      status: 'completed',
+      expires_at: new Date('2020-01-01T00:00:00.000Z'),
+    });
+    assert.equal(isUploadSessionExpired(completed, new Date('2030-01-01T00:00:00.000Z')), false);
   });
 });

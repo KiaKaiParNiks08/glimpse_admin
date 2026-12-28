@@ -10,5 +10,8 @@ export async function GET() {
     chunked: true,
     default_chunk_size: DEFAULT_CHUNK_SIZE,
     max_chunk_size: MAX_CHUNK_SIZE,
+    session_status: true,
+    cancel: true,
+    complete_idempotent: true,
   });
 }

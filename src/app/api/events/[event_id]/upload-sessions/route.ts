@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { badRequest, forbidden, notFound, ok, serverError, unsupportedMediaType } from '@/lib/api-response';
+import {
+  badRequest,
+  forbidden,
+  notFound,
+  ok,
+  serverError,
+  unauthorized,
+  unsupportedMediaType,
+} from '@/lib/api-response';
 import { getAdminFromAuthorizationHeader, getUserFromAuthorizationHeader } from '@/lib/jwt';
 import { uuidSchema } from '@/lib/validations/common';
 import { parseParams } from '@/lib/validations';
@@ -34,7 +42,7 @@ export async function POST(
 
     const user = getUserFromAuthorizationHeader(request);
     const admin = getAdminFromAuthorizationHeader(request);
-    if (!user && !admin) return forbidden('Not authenticated');
+    if (!user && !admin) return unauthorized('Not authenticated');
 
     if (user && user.event_id !== params.event_id) {
       return forbidden('This login is for a different event');
