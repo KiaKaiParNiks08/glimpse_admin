@@ -70,9 +70,9 @@ const FEATURES = [
 const HOW_IT_WORKS_STEPS = [
   {
     step: '01',
-    title: 'Open the Glimpsapp mobile application',
+    title: 'Open the Uniglim mobile application',
     description:
-      'Launch Glimpsapp on your iOS or Android device and choose the event you are attending.',
+      'Launch Uniglim on your iOS or Android device and choose the event you are attending.',
   },
   {
     step: '02',
@@ -116,13 +116,13 @@ export function LandingPage() {
             href="#home"
             onClick={(e) => handleSectionNav(e, '#home')}
             className={styles.brandLink}
-            aria-label="Glimpsapp Home"
+            aria-label="Uniglim Home"
           >
             <span className={styles.brandMark} aria-hidden="true">
-              G
+              U
             </span>
             <span className={styles.brandTextWrap}>
-              <span className={styles.brandName}>Glimpsapp</span>
+              <span className={styles.brandName}>Uniglim</span>
               <span className={styles.brandBy}>By Creator Tech</span>
             </span>
           </a>
@@ -203,7 +203,7 @@ export function LandingPage() {
               </h1>
 
               <p className={styles.heroDescription}>
-                Glimpsapp brings event attendees, schedules, venue guides, and shared visual
+                Uniglim brings event attendees, schedules, venue guides, and shared visual
                 memories together in one refined mobile experience—protected by fast, user-initiated
                 one-time verification.
               </p>
@@ -222,7 +222,7 @@ export function LandingPage() {
                   onClick={(e) => handleSectionNav(e, '#about')}
                   className={styles.secondaryCta}
                 >
-                  <span>Discover Glimpsapp</span>
+                  <span>Discover Uniglim</span>
                 </a>
               </div>
 
@@ -243,7 +243,7 @@ export function LandingPage() {
             </div>
 
             <div className={styles.heroVisual}>
-              <div className={styles.phoneFrame} aria-label="Illustrative Glimpsapp mobile preview">
+              <div className={styles.phoneFrame} aria-label="Illustrative Uniglim mobile preview">
                 <div className={styles.phoneScreen}>
                   <div className={styles.phoneNotchRow}>
                     <span>9:41</span>
@@ -252,14 +252,14 @@ export function LandingPage() {
                   </div>
 
                   <div className={styles.phoneTopBar}>
-                    <span className={styles.phoneAppTitle}>Glimpsapp</span>
+                    <span className={styles.phoneAppTitle}>Uniglim</span>
                     <span className={styles.phoneStatusChip}>Live Event</span>
                   </div>
 
                   <div className={styles.phoneHeroCard}>
                     <img
                       src="/mobile-preview/dashboard_hero_sample.jpg"
-                      alt="Illustrative event showcase card inside Glimpsapp mobile preview"
+                      alt="Illustrative event showcase card inside Uniglim mobile preview"
                       className={styles.phoneHeroImg}
                     />
                     <div className={styles.phoneHeroOverlay}>
@@ -291,23 +291,23 @@ export function LandingPage() {
                 </div>
               </div>
               <p className={styles.mockupCaption}>
-                Illustrative mobile UI mockup showing the Glimpsapp event experience
+                Illustrative mobile UI mockup showing the Uniglim event experience
               </p>
             </div>
           </div>
         </section>
 
-        {/* About Glimpsapp */}
+        {/* About Uniglim */}
         <section id="about" className={styles.sectionLight}>
           <div className={styles.container}>
             <div className={styles.aboutGrid}>
               <div>
-                <span className={styles.sectionTag}>About Glimpsapp</span>
+                <span className={styles.sectionTag}>About Uniglim</span>
                 <h2 className={styles.sectionTitle}>
                   Every event journey, thoughtfully connected on mobile
                 </h2>
                 <p className={styles.sectionSubtitle}>
-                  Developed by Creator Tech, Glimpsapp is a dedicated mobile application for guests
+                  Developed by Creator Tech, Uniglim is a dedicated mobile application for guests
                   and participants to discover events they are invited to, follow session timelines,
                   navigate venues, and engage with event moments—all from a clean, responsive
                   interface.
@@ -345,7 +345,7 @@ export function LandingPage() {
               <div className={styles.aboutCard}>
                 <img
                   src="/images/glimpsapp-sidebar-art.svg"
-                  alt="Glimpsapp twilight event illustration artwork"
+                  alt="Uniglim twilight event illustration artwork"
                   className={styles.aboutArtwork}
                 />
                 <div className={styles.aboutArtworkCaption}>
@@ -357,7 +357,7 @@ export function LandingPage() {
                   </h3>
                   <p style={{ fontSize: '0.92rem', color: '#e2e8f0' }}>
                     From pre-event onboarding and schedule planning to live updates and shared
-                    memories, Glimpsapp keeps attendees connected without clutter.
+                    memories, Uniglim keeps attendees connected without clutter.
                   </p>
                 </div>
               </div>
@@ -427,7 +427,7 @@ export function LandingPage() {
                   Enter 6-Digit Verification Code
                 </h3>
                 <p style={{ fontSize: '0.9rem', color: '#cbd5e1', marginTop: '0.35rem' }}>
-                  Sent only after you request verification inside Glimpsapp.
+                  Sent only after you request verification inside Uniglim.
                 </p>
 
                 <div className={styles.otpBoxRow} aria-hidden="true">
@@ -464,7 +464,7 @@ export function LandingPage() {
               <span className={styles.sectionTag}>Account Security</span>
               <h2 className={styles.sectionTitle}>Protected verification by design</h2>
               <p className={styles.sectionSubtitle}>
-                Mobile verification in Glimpsapp is strictly transparent, user-triggered, and built
+                Mobile verification in Uniglim is strictly transparent, user-triggered, and built
                 to safeguard attendee accounts.
               </p>
             </div>
@@ -513,11 +513,11 @@ export function LandingPage() {
               <div>
                 <span className={styles.sectionTagGold}>Contact &amp; Support</span>
                 <h2 className={styles.sectionTitle} style={{ color: '#ffffff' }}>
-                  Creator Tech • Glimpsapp
+                  Creator Tech • Uniglim
                 </h2>
                 <p className={styles.sectionSubtitleLight}>
-                  Questions about Glimpsapp, privacy practices, or event access? Reach out through
-                  the official support channels provided within the Glimpsapp mobile application or
+                  Questions about Uniglim, privacy practices, or event access? Reach out through
+                  the official support channels provided within the Uniglim mobile application or
                   contact your event organizer directly.
                 </p>
               </div>
@@ -525,7 +525,7 @@ export function LandingPage() {
               <div className={styles.contactMetaList}>
                 <div className={styles.contactMetaItem}>
                   <span className={styles.contactMetaLabel}>Product</span>
-                  <span className={styles.contactMetaValue}>Glimpsapp (iOS &amp; Android)</span>
+                  <span className={styles.contactMetaValue}>Uniglim (iOS &amp; Android)</span>
                 </div>
                 <div className={styles.contactMetaItem}>
                   <span className={styles.contactMetaLabel}>Company</span>

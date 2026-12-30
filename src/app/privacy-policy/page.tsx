@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy | Glimpsapp',
+  title: 'Privacy Policy | Uniglim',
   description:
-    'Privacy Policy describing how Glimpse (iOS & Android) and Glimpsapp Admin collect, process, store, and protect event, media, OTP, and facial-recognition data.',
+    'Privacy Policy describing how Uniglim (iOS & Android) and Uniglim Admin collect, process, store, and protect event, media, OTP, and facial-recognition data.',
 };
 
 const cardStyle: React.CSSProperties = {
@@ -75,7 +75,7 @@ export default function PrivacyPolicyPage() {
                 marginBottom: '0.5rem',
               }}
             >
-              Glimpse Mobile App &amp; Glimpsapp Admin
+              Uniglim Mobile App &amp; Uniglim Admin
             </div>
             <h1 style={{ margin: 0, fontSize: '2rem', fontWeight: 800 }}>Privacy Policy</h1>
             <p style={{ margin: '0.5rem 0 0', fontSize: '0.92rem', color: '#CBD5E1' }}>
@@ -85,8 +85,8 @@ export default function PrivacyPolicyPage() {
 
           <div style={{ padding: '2rem' }}>
             <p style={paragraphStyle}>
-              This Privacy Policy explains how <strong>Glimpse</strong> (our iOS and Android event
-              experience mobile application) and <strong>Glimpsapp Admin</strong> (our web-based
+              This Privacy Policy explains how <strong>Uniglim</strong> (our iOS and Android event
+              experience mobile application) and <strong>Uniglim Admin</strong> (our web-based
               event management console) collect, use, store, safeguard, and delete personal
               information when guests, event organizers, photographers, and administrators use our
               platform.
@@ -167,7 +167,7 @@ export default function PrivacyPolicyPage() {
             <p style={paragraphStyle}>
               We do <strong>not</strong> sell personal data or share guest media with third-party
               advertisers. Information is processed only by trusted infrastructure providers required
-              to run Glimpse:
+              to run Uniglim:
             </p>
             <ul style={listStyle}>
               <li>
@@ -183,12 +183,12 @@ export default function PrivacyPolicyPage() {
                 devices.
               </li>
               <li>
-                <strong>Vercel:</strong> Application hosting for the Glimpse backend APIs and admin
+                <strong>Vercel:</strong> Application hosting for the Uniglim backend APIs and admin
                 web portal.
               </li>
             </ul>
 
-            <h2 style={sectionHeadingStyle}>4. How Glimpsapp Is Maintained &amp; Secured</h2>
+            <h2 style={sectionHeadingStyle}>4. How Uniglim Is Maintained &amp; Secured</h2>
             <ul style={listStyle}>
               <li>
                 <strong>Tenant &amp; Event Isolation:</strong> Multi-tenant Role-Based Access Control
@@ -232,7 +232,7 @@ export default function PrivacyPolicyPage() {
 
             <h2 style={sectionHeadingStyle}>6. Children&apos;s Privacy</h2>
             <p style={paragraphStyle}>
-              Glimpse is intended for event attendees and organizers. We do not knowingly allow
+              Uniglim is intended for event attendees and organizers. We do not knowingly allow
               children under 13 (or the minimum digital consent age in your jurisdiction) to create
               independent accounts without parent, guardian, or event organizer authorization.
             </p>
@@ -246,7 +246,7 @@ export default function PrivacyPolicyPage() {
             <h2 style={sectionHeadingStyle}>8. Contact</h2>
             <p style={{ ...paragraphStyle, marginBottom: 0 }}>
               If you have privacy questions, data-access requests, or account deletion requests,
-              please contact the Glimpsapp team or your event organizer through official support
+              please contact the Uniglim team or your event organizer through official support
               channels. You can also review our{' '}
               <Link href="/terms-and-conditions" style={{ color: '#6545E8', fontWeight: 600 }}>
                 Terms &amp; Conditions

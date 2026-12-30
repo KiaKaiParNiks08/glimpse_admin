@@ -120,7 +120,7 @@ describe('Dynamic Email Template & Branding', () => {
       secondaryColor: '#9f1239',
       buttonColor: '#e11d48',
       backgroundColor: '#f8fafc',
-      footerText: 'Powered by Glimpse • Sarah & David Wedding',
+      footerText: 'Powered by Uniglim • Sarah & David Wedding',
     };
 
     const rendered = renderOtpEmail({
@@ -140,21 +140,24 @@ describe('Dynamic Email Template & Branding', () => {
     assert.ok(rendered.text.includes('5 minutes'), 'Plaintext must state expiry');
   });
 
-  test('renders fallback email with Glimpse brand guidelines primary and secondary colors', () => {
+  test('renders fallback email with Uniglim brand guidelines primary and secondary colors', () => {
     const rendered = renderOtpEmail({
       otp: '930184',
       branding: DEFAULT_BRANDING,
       expiryMinutes: 5,
     });
 
-    assert.equal(rendered.subject, 'Glimpse: Your Verification Code is 930184');
+    assert.equal(rendered.subject, 'Uniglim: Your Verification Code is 930184');
     assert.ok(rendered.html.includes('930184'));
-    assert.ok(rendered.html.includes('Glimpse'));
+    assert.ok(rendered.html.includes('Uniglim'));
+    assert.ok(!rendered.html.includes('Glimpse'), 'HTML must not contain Glimpse text');
     assert.ok(rendered.html.includes(BRAND_GUIDELINES.primaryColor), 'HTML must include brand primary color');
     assert.ok(rendered.html.includes(BRAND_GUIDELINES.secondaryColor), 'HTML must include brand secondary color');
     assert.ok(rendered.html.includes(BRAND_GUIDELINES.navyColor), 'HTML must include brand navy header color');
+    assert.ok(rendered.html.includes('/images/glimpsapp-logo.png'), 'HTML must include official mobile app logo');
     assert.ok(!rendered.html.includes('<img src=""'), 'Must not render empty img tag');
-    assert.ok(rendered.text.includes('Glimpse • Your Event Memory Platform'));
+    assert.ok(rendered.text.includes('Uniglim • Your Event Memory Platform'));
+    assert.ok(!rendered.text.includes('Glimpse'), 'Plaintext must not contain Glimpse text');
   });
 });
 
@@ -233,7 +236,7 @@ describe('AWS SES & AWS SMS Configuration Validation', () => {
       assert.equal(okRes.success, true);
       assert.equal(okRes.messageId, 'ses-msg-123');
       assert.deepEqual(capturedTo, ['guest@example.com']);
-      assert.equal(capturedSubject, 'Glimpse: Your Verification Code is 654321');
+      assert.equal(capturedSubject, 'Uniglim: Your Verification Code is 654321');
 
       const deniedRes = await sendSesEmailOtp({
         toEmail: 'guest@example.com',

@@ -13,26 +13,50 @@ import {
   parseOptionalContentLength,
 } from '@/server/upload-session-logic';
 
-export const maxDuration = 60;
+export const maxDuration = 120;
+
+const CHUNK_READ_TIMEOUT_MS = 85_000;
 
 function isUuid(val: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val);
 }
 
+async function readWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('CHUNK_READ_TIMEOUT')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 async function readChunkBodyBounded(
   request: Request,
   maxBytes: number
-): Promise<{ ok: true; bytes: Buffer } | { ok: false; status: 413; message: string }> {
+): Promise<{ ok: true; bytes: Buffer } | { ok: false; status: 408 | 413; message: string }> {
+  const deadline = Date.now() + CHUNK_READ_TIMEOUT_MS;
   if (!request.body) {
-    const ab = await request.arrayBuffer();
-    if (ab.byteLength > maxBytes) {
-      return {
-        ok: false,
-        status: 413,
-        message: `Chunk size ${ab.byteLength} bytes exceeds maximum allowed ${maxBytes} bytes`,
-      };
+    try {
+      const ab = await readWithTimeout(request.arrayBuffer(), CHUNK_READ_TIMEOUT_MS);
+      if (ab.byteLength > maxBytes) {
+        return {
+          ok: false,
+          status: 413,
+          message: `Chunk size ${ab.byteLength} bytes exceeds maximum allowed ${maxBytes} bytes`,
+        };
+      }
+      return { ok: true, bytes: Buffer.from(ab) };
+    } catch (err) {
+      if (err instanceof Error && err.message === 'CHUNK_READ_TIMEOUT') {
+        return { ok: false, status: 408, message: 'Timed out while receiving chunk payload' };
+      }
+      throw err;
     }
-    return { ok: true, bytes: Buffer.from(ab) };
   }
 
   const reader = request.body.getReader();
@@ -41,7 +65,12 @@ async function readChunkBodyBounded(
 
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        await reader.cancel().catch(() => null);
+        return { ok: false, status: 408, message: 'Timed out while receiving chunk payload' };
+      }
+      const { done, value } = await readWithTimeout(reader.read(), remaining);
       if (done) break;
       if (!value || value.byteLength === 0) continue;
       total += value.byteLength;
@@ -55,6 +84,12 @@ async function readChunkBodyBounded(
       }
       parts.push(value);
     }
+  } catch (err) {
+    if (err instanceof Error && err.message === 'CHUNK_READ_TIMEOUT') {
+      await reader.cancel().catch(() => null);
+      return { ok: false, status: 408, message: 'Timed out while receiving chunk payload' };
+    }
+    throw err;
   } finally {
     reader.releaseLock();
   }
@@ -136,7 +171,10 @@ export async function PUT(
 
     const bodyResult = await readChunkBodyBounded(request, MAX_CHUNK_SIZE);
     if (!bodyResult.ok) {
-      return NextResponse.json({ message: bodyResult.message, data: null }, { status: 413 });
+      return NextResponse.json(
+        { message: bodyResult.message, data: null },
+        { status: bodyResult.status }
+      );
     }
     const bytes = bodyResult.bytes;
 

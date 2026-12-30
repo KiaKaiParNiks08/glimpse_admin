@@ -264,18 +264,22 @@ export async function POST(
         );
 
         const storageByOrder = new Map(mediaItems.map((item) => [item.media_order, item.storageKey]));
-        await registerFeedPostMedia({
-          eventId: event_id,
-          userId: effectiveUserId,
-          items: post.post_media.map((item) => ({
-            id: item.id,
-            media_type: item.media_type,
-            media_url: item.media_url,
-            storageKey: storageByOrder.get(item.media_order ?? 0) ?? null,
-            thumbnailUrl: item.thumbnail_url,
-            thumbnailStorageKey: item.media_type === 'video' ? videoThumbnail?.storageKey ?? null : null,
-          })),
-        });
+        try {
+          await registerFeedPostMedia({
+            eventId: event_id,
+            userId: effectiveUserId,
+            items: post.post_media.map((item) => ({
+              id: item.id,
+              media_type: item.media_type,
+              media_url: item.media_url,
+              storageKey: storageByOrder.get(item.media_order ?? 0) ?? null,
+              thumbnailUrl: item.thumbnail_url,
+              thumbnailStorageKey: item.media_type === 'video' ? videoThumbnail?.storageKey ?? null : null,
+            })),
+          });
+        } catch (regErr) {
+          console.warn('[upload-sessions complete] registerFeedPostMedia failed after post commit:', regErr);
+        }
 
         // Cleanup temporary chunks & store result_json only AFTER post creation succeeded.
         await Promise.all([

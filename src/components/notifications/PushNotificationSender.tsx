@@ -944,7 +944,7 @@ export function PushNotificationSender({ lockedEventId }: PushNotificationSender
                   <div className={styles.appBrand}>
                     <div className={styles.appIcon} />
                     <span>
-                      Glimpse •{' '}
+                      Uniglim •{' '}
                       {selectedEvents.length === 1
                         ? selectedEvents[0].title
                         : selectedEvents.length > 1

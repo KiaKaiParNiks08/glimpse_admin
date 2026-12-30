@@ -27,8 +27,8 @@ export function getOtpConfig(): OtpConfig {
     awsSecretAccessKey: process.env.AWS_SECRET_ACCESS_KEY?.trim(),
 
     // AWS SES Email
-    sesFromEmail: process.env.AWS_SES_FROM_EMAIL?.trim() || 'noreply@glimpseapp.com',
-    sesFromName: process.env.AWS_SES_FROM_NAME?.trim() || 'Glimpse Verification',
+    sesFromEmail: process.env.AWS_SES_FROM_EMAIL?.trim() || 'noreply@uniglim.com',
+    sesFromName: process.env.AWS_SES_FROM_NAME?.trim() || 'Uniglim Verification',
     sesConfigurationSet: process.env.AWS_SES_CONFIGURATION_SET?.trim() || undefined,
     sesSandbox: process.env.AWS_SES_SANDBOX !== 'false',
 

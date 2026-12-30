@@ -51,10 +51,10 @@ export function buildOtpSmsBody(input: {
   expiryMinutes?: number;
 }): string {
   const cleanBrand =
-    (input.brandName || 'Glimpse')
+    (input.brandName || 'Uniglim')
       .replace(/[^\w\s-]/g, '')
       .trim()
-      .slice(0, 20) || 'Glimpse';
+      .slice(0, 20) || 'Uniglim';
   const expiryMinutes = input.expiryMinutes ?? 5;
   return `${cleanBrand}: Your verification code is ${input.otp}. Valid for ${expiryMinutes} minutes. Do not share this code.`;
 }
@@ -72,7 +72,7 @@ export async function sendAwsSmsOtp(input: SendSmsOtpInput): Promise<ProviderDel
     destinationPhone,
     countryCode,
     otp,
-    brandName = 'Glimpse',
+    brandName = 'Uniglim',
     expiryMinutes = config.otpExpiryMinutes,
     clientOverride,
   } = input;

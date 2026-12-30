@@ -6,9 +6,9 @@ export function getOpenApiSpec(serverUrl: string) {
   return {
     openapi: '3.0.3',
     info: {
-      title: 'Glimpsapp Admin API',
+      title: 'Uniglim Admin API',
       description:
-        'API for Glimpsapp Admin – auth, users, feed (posts with image/video upload, comments, likes), app configurations, CMS pages, events (including session-by-id details), and venues.',
+        'API for Uniglim Admin – auth, users, feed (posts with image/video upload, comments, likes), app configurations, CMS pages, events (including session-by-id details), and venues.',
       version: '1.0.0',
     },
     servers: [{ url: serverUrl, description: 'Current server' }],

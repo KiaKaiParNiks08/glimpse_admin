@@ -196,7 +196,7 @@ async function runBootstrap(): Promise<void> {
       -- Legacy plan in-place migration if essential/signature/elite do not yet exist
       UPDATE "purchase_plans"
       SET "slug" = 'essential',
-          "name" = 'Glimpse Essential',
+          "name" = 'Uniglim Essential',
           "max_event_admins" = 2,
           "max_session_media_uploaders" = 1,
           "is_recommended" = false
@@ -205,7 +205,7 @@ async function runBootstrap(): Promise<void> {
 
       UPDATE "purchase_plans"
       SET "slug" = 'signature',
-          "name" = 'Glimpse Signature',
+          "name" = 'Uniglim Signature',
           "max_event_admins" = 5,
           "max_session_media_uploaders" = 3,
           "is_recommended" = true
@@ -214,7 +214,7 @@ async function runBootstrap(): Promise<void> {
 
       UPDATE "purchase_plans"
       SET "slug" = 'elite',
-          "name" = 'Glimpse Elite',
+          "name" = 'Uniglim Elite',
           "max_event_admins" = 10,
           "max_session_media_uploaders" = 10,
           "is_recommended" = false
@@ -298,7 +298,7 @@ async function runBootstrap(): Promise<void> {
     const defaultPlans = [
       {
         slug: 'essential',
-        name: 'Glimpse Essential',
+        name: 'Uniglim Essential',
         description: 'For every celebration, big or small.',
         features: ESSENTIAL_PLAN_FEATURES,
         max_events: 10,
@@ -310,7 +310,7 @@ async function runBootstrap(): Promise<void> {
       },
       {
         slug: 'signature',
-        name: 'Glimpse Signature',
+        name: 'Uniglim Signature',
         description: 'The complete experience for exceptional events.',
         features: SIGNATURE_PLAN_FEATURES,
         max_events: 50,
@@ -322,7 +322,7 @@ async function runBootstrap(): Promise<void> {
       },
       {
         slug: 'elite',
-        name: 'Glimpse Elite',
+        name: 'Uniglim Elite',
         description: 'Prestige, priority, and unbounded possibilities.',
         features: ELITE_PLAN_FEATURES,
         max_events: null,

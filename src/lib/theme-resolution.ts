@@ -55,7 +55,7 @@ export function setCachedEventTheme<T>(eventId: string, data: T, ttlMs: number =
 }
 
 export const DEFAULT_APP_THEME = {
-  name: 'Default Glimpse Theme',
+  name: 'Default Uniglim Theme',
   primary_color: '#0F172A',
   secondary_color: '#F97316',
   button_primary_color: '#4338CA',

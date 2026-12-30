@@ -52,13 +52,13 @@ export default async function JoinEventPage({
       }}
     >
       <div style={{ maxWidth: 420, margin: '0 auto' }}>
-        <p style={{ margin: 0, letterSpacing: '0.08em', fontSize: 12, color: '#64748b' }}>GLIMPS</p>
+        <p style={{ margin: 0, letterSpacing: '0.08em', fontSize: 12, color: '#64748b' }}>UNIGLIM</p>
         <h1 style={{ fontSize: '1.5rem', margin: '0.5rem 0 0.25rem' }}>{event.title}</h1>
         <p style={{ margin: '0 0 1.25rem', color: '#475569' }}>
           Event code <strong>{code}</strong>
         </p>
         <p style={{ margin: '0 0 1rem', lineHeight: 1.5 }}>
-          Open this link on your phone to install the app, or open it in the Glimps app if it is already installed.
+          Open this link on your phone to install the app, or open it in the Uniglim app if it is already installed.
         </p>
         <div style={{ display: 'flex', gap: 12, marginTop: '1.5rem', flexWrap: 'wrap' }}>
           <a href={customSchemeUrl(code)} style={linkStyle}>

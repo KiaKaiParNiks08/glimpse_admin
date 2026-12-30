@@ -48,6 +48,7 @@ function getS3Client(): S3Client {
   cachedS3Signature = signature;
   cachedS3Client = new S3Client({
     region,
+    maxAttempts: 2,
     // Browser uploads only send Content-Type. The default checksum would be signed into the URL and S3 would reject the PUT.
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
@@ -125,7 +126,9 @@ export type GetObjectStreamResult = {
 export async function getObjectBuffer(key: string): Promise<{ buffer: Buffer; contentType: string } | null> {
   const bucket = getBucket();
   const client = getS3Client();
-  const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }), {
+    abortSignal: AbortSignal.timeout(45_000),
+  });
   if (!response.Body) return null;
   const bytes = await response.Body.transformToByteArray();
   return {
@@ -248,7 +251,9 @@ export async function putObjectFromBuffer(
     Body: body,
     ContentType: contentType.split(';')[0].trim(),
   });
-  await client.send(command);
+  await client.send(command, {
+    abortSignal: AbortSignal.timeout(50_000),
+  });
 }
 
 /**
@@ -259,5 +264,7 @@ export async function deleteObjectByKey(key: string): Promise<void> {
   const bucket = getBucket();
   const client = getS3Client();
   const command = new DeleteObjectCommand({ Bucket: bucket, Key: key });
-  await client.send(command);
+  await client.send(command, {
+    abortSignal: AbortSignal.timeout(20_000),
+  });
 }

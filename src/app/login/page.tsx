@@ -56,7 +56,7 @@ export default function LoginPage() {
   return (
     <main className={styles.loginPage}>
       <div className={styles.loginCard}>
-        <h1 className={styles.loginTitle}>Glimpsapp Admin</h1>
+        <h1 className={styles.loginTitle}>Uniglim Admin</h1>
         <p className={styles.loginSubtitle}>
           Sign in with your <strong>Admin</strong>, <strong>Planner</strong>, or <strong>Team</strong> account
         </p>

@@ -4,7 +4,7 @@ import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Glimpsapp Admin",
+  title: "Uniglim Admin",
   description: "Enterprise SaaS Event Administration",
 };
 

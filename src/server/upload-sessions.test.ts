@@ -163,4 +163,26 @@ test('resumable upload contracts and reliability logic', async (t) => {
     });
     assert.equal(isUploadSessionExpired(completed, new Date('2030-01-01T00:00:00.000Z')), false);
   });
+
+  await t.test('22 MB file chunk 5 and all 11 chunks complete cleanly with zero 10 MB cap', () => {
+    const fileSize = 22_000_000;
+    const expectedChunks = Math.ceil(fileSize / DEFAULT_CHUNK_SIZE);
+    assert.equal(expectedChunks, 11);
+    assert.equal(getExpectedChunkLength(fileSize, DEFAULT_CHUNK_SIZE, 5), DEFAULT_CHUNK_SIZE);
+
+    const chunks = Array.from({ length: expectedChunks }, (_, idx) => ({
+      chunk_index: idx,
+      byte_length: getExpectedChunkLength(fileSize, DEFAULT_CHUNK_SIZE, idx),
+    }));
+
+    const afterFive = computeChunkProgress(chunks.slice(0, 6), fileSize, expectedChunks);
+    assert.equal(afterFive.received_bytes, 6 * DEFAULT_CHUNK_SIZE);
+    assert.equal(afterFive.next_chunk_index, 6);
+    assert.equal(afterFive.is_ready, false);
+
+    const full = computeChunkProgress(chunks, fileSize, expectedChunks);
+    assert.equal(full.received_bytes, fileSize);
+    assert.equal(full.next_chunk_index, expectedChunks);
+    assert.equal(full.is_ready, true);
+  });
 });

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Terms & Conditions | Glimpsapp Admin",
-  description: "Terms and Conditions for Glimpsapp Admin",
+  title: "Terms & Conditions | Uniglim Admin",
+  description: "Terms and Conditions for Uniglim Admin",
 };
 
 export default function TermsAndConditionsPage() {
@@ -12,7 +12,7 @@ export default function TermsAndConditionsPage() {
       <p>Last updated: March 25, 2026</p>
 
       <p>
-        These Terms &amp; Conditions govern your use of Glimpsapp Admin. By using the service, you
+        These Terms &amp; Conditions govern your use of Uniglim Admin. By using the service, you
         agree to these terms.
       </p>
 
@@ -36,7 +36,7 @@ export default function TermsAndConditionsPage() {
 
       <h2>Intellectual Property</h2>
       <p>
-        All platform content, branding, and software are owned by Glimpsapp or its licensors unless
+        All platform content, branding, and software are owned by Uniglim or its licensors unless
         otherwise stated.
       </p>
 
@@ -55,7 +55,7 @@ export default function TermsAndConditionsPage() {
 
       <h2>Contact</h2>
       <p>
-        If you have questions about these terms, contact the Glimpsapp team through official
+        If you have questions about these terms, contact the Uniglim team through official
         support channels.
       </p>
     </main>

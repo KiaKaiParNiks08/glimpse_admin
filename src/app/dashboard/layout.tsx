@@ -185,9 +185,9 @@ export default function DashboardLayout({
         <aside className={styles.sidebar}>
           <div className={styles.sidebarBrand}>
             <div className={styles.brandLogo}>
-              <div className={styles.logoIcon}>G</div>
+              <div className={styles.logoIcon}>U</div>
               <div className={styles.brandTitleWrap}>
-                <span className={styles.brandTitle}>Glimpse Admin</span>
+                <span className={styles.brandTitle}>Uniglim Admin</span>
                 <span className={styles.brandSubtitle}>Event Platform</span>
               </div>
             </div>
@@ -220,10 +220,10 @@ export default function DashboardLayout({
           <aside className={`${styles.sidebar} ${sidebarCollapsed ? styles.sidebarCollapsed : ''}`}>
             <div className={styles.sidebarBrand}>
               <Link href="/dashboard" className={styles.brandLogo}>
-                <div className={styles.logoIcon}>G</div>
+                <div className={styles.logoIcon}>U</div>
                 {!sidebarCollapsed && (
                   <div className={styles.brandTitleWrap}>
-                    <span className={styles.brandTitle}>Glimpse Admin</span>
+                    <span className={styles.brandTitle}>Uniglim Admin</span>
                     <span className={styles.brandSubtitle}>Event Platform</span>
                   </div>
                 )}

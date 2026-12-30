@@ -17,14 +17,50 @@ export const BRAND_GUIDELINES = {
   borderColor: '#E2E8F0',
 } as const;
 
+const DEFAULT_PUBLIC_ORIGIN = 'https://glimpse-admin-ecru.vercel.app';
+export const GLIMPSAPP_LOGO_PATH = '/images/glimpsapp-logo.png';
+
+/**
+ * Resolve a public HTTPS URL for the official Glimpsapp mobile app logo so email clients
+ * (Gmail, Apple Mail, Outlook) always render it without blocking localhost or data URIs.
+ */
+export function getGlimpsappLogoUrl(): string {
+  const candidates = [
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.APP_BASE_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined,
+  ];
+
+  for (const raw of candidates) {
+    const trimmed = raw?.trim().replace(/\/+$/, '');
+    if (!trimmed) continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (
+        parsed.protocol === 'https:' &&
+        parsed.hostname !== 'localhost' &&
+        parsed.hostname !== '127.0.0.1'
+      ) {
+        return `${parsed.origin}${GLIMPSAPP_LOGO_PATH}`;
+      }
+    } catch {
+      // Ignore malformed candidate URL
+    }
+  }
+
+  return `${DEFAULT_PUBLIC_ORIGIN}${GLIMPSAPP_LOGO_PATH}`;
+}
+
 export const DEFAULT_BRANDING: EventBranding = {
-  eventName: 'Glimpse',
-  eventLogo: null,
+  eventName: 'Uniglim',
+  eventLogo: getGlimpsappLogoUrl(),
   primaryColor: BRAND_GUIDELINES.primaryColor,
   secondaryColor: BRAND_GUIDELINES.secondaryColor,
   buttonColor: BRAND_GUIDELINES.accentColor,
   backgroundColor: BRAND_GUIDELINES.appBackground,
-  footerText: 'Glimpse • Your Event Memory Platform',
+  footerText: 'Uniglim • Your Event Memory Platform',
 };
 
 /**
@@ -67,12 +103,12 @@ export async function resolveEventBranding(
     const theme = event.app_themes;
     return {
       eventName: event.title || DEFAULT_BRANDING.eventName,
-      eventLogo: event.cover_image || null,
+      eventLogo: getGlimpsappLogoUrl(),
       primaryColor: theme?.primary_color || DEFAULT_BRANDING.primaryColor,
       secondaryColor: theme?.secondary_color || DEFAULT_BRANDING.secondaryColor,
       buttonColor: theme?.button_primary_color || DEFAULT_BRANDING.buttonColor,
       backgroundColor: BRAND_GUIDELINES.appBackground,
-      footerText: `Powered by Glimpse • ${event.title}`,
+      footerText: `Powered by Uniglim • ${event.title}`,
     };
   } catch (error) {
     console.warn('[resolveEventBranding] Error querying event theme, using default:', error);
@@ -116,6 +152,7 @@ export function renderOtpEmail(input: RenderOtpEmailInput): RenderOtpEmailOutput
   const secondaryColor = escapeHtml(branding.secondaryColor || BRAND_GUIDELINES.secondaryColor);
   const bgColor = escapeHtml(branding.backgroundColor || BRAND_GUIDELINES.appBackground);
   const footerText = escapeHtml(branding.footerText);
+  const logoUrl = escapeHtml(branding.eventLogo || getGlimpsappLogoUrl());
 
   const subject = `${branding.eventName}: Your Verification Code is ${otp}`;
 
@@ -153,19 +190,9 @@ export function renderOtpEmail(input: RenderOtpEmailInput): RenderOtpEmailOutput
         <!-- Brand Header -->
         <tr>
           <td style="background-color: ${BRAND_GUIDELINES.navyColor}; padding: 28px 32px; text-align: center;">
-            ${
-              branding.eventLogo
-                ? `<div style="margin-bottom: 14px;">
-                    <img src="${escapeHtml(branding.eventLogo)}" alt="${escapedEventName}" style="max-height: 56px; max-width: 180px; border-radius: 10px; object-fit: cover; display: inline-block; border: 2px solid rgba(255, 255, 255, 0.16);" />
-                   </div>`
-                : `<table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto 14px auto;">
-                    <tr>
-                      <td style="width: 44px; height: 44px; border-radius: 12px; background-color: ${primaryColor}; background: linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%); color: #FFFFFF; font-size: 22px; font-weight: 800; text-align: center; vertical-align: middle; line-height: 44px;">
-                        G
-                      </td>
-                    </tr>
-                   </table>`
-            }
+            <div style="margin-bottom: 14px;">
+              <img src="${logoUrl}" alt="Uniglim Logo" width="68" height="68" style="width: 68px; height: 68px; border-radius: 14px; background-color: #FFFFFF; padding: 4px; object-fit: contain; display: inline-block; border: 1px solid rgba(255, 255, 255, 0.2);" />
+            </div>
             <h1 style="margin: 0; font-size: 22px; font-weight: 700; color: #FFFFFF; line-height: 1.3; letter-spacing: -0.01em;">
               ${escapedEventName}
             </h1>
@@ -179,7 +206,7 @@ export function renderOtpEmail(input: RenderOtpEmailInput): RenderOtpEmailOutput
         <tr>
           <td class="email-body-pad" style="padding: 32px 32px 28px 32px; text-align: center;">
             <p style="margin: 0 0 22px 0; font-size: 15px; color: #334155; line-height: 1.6;">
-              Enter the single-use verification code below to verify your email and join <strong>${escapedEventName}</strong> on Glimpse.
+              Enter the single-use verification code below to verify your email and join <strong>${escapedEventName}</strong> on Uniglim.
             </p>
 
             <!-- OTP Pill -->
@@ -211,7 +238,7 @@ export function renderOtpEmail(input: RenderOtpEmailInput): RenderOtpEmailOutput
               <tr>
                 <td style="background-color: #F8FAFC; border-left: 4px solid ${primaryColor}; border-radius: 6px; padding: 12px 16px; text-align: left;">
                   <p style="margin: 0; font-size: 12px; color: #475569; line-height: 1.5;">
-                    <strong style="color: ${BRAND_GUIDELINES.navyColor};">Security Warning:</strong> Do not share this code with anyone. Glimpse and event organizers will never ask you for this code. If you did not request this login, you can safely ignore this email.
+                    <strong style="color: ${BRAND_GUIDELINES.navyColor};">Security Warning:</strong> Do not share this code with anyone. Uniglim and event organizers will never ask you for this code. If you did not request this login, you can safely ignore this email.
                   </p>
                 </td>
               </tr>
@@ -226,7 +253,7 @@ export function renderOtpEmail(input: RenderOtpEmailInput): RenderOtpEmailOutput
               ${footerText}
             </p>
             <p style="margin: 0; font-size: 11px; color: #94A3B8;">
-              This is an automated security email from Glimpse. Please do not reply directly.
+              This is an automated security email from Uniglim. Please do not reply directly.
             </p>
           </td>
         </tr>
@@ -245,7 +272,7 @@ Your single-use verification code is: ${otp}
 This code is valid for ${expiryMinutes} minutes.
 
 SECURITY WARNING:
-Do not share this code with anyone. Glimpse and event organizers will never ask for this code. If you did not request this verification code, you can safely ignore this message.
+Do not share this code with anyone. Uniglim and event organizers will never ask for this code. If you did not request this verification code, you can safely ignore this message.
 
 ${branding.footerText}
 (This is an automated security notification.)`;
