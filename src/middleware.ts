@@ -17,6 +17,7 @@ function isPublicApiPath(pathname: string): boolean {
   // Public media proxy: client uses opaque tokens in query params.
   if (pathname.startsWith('/api/upload/signed')) return true;
   if (pathname === '/api/app-configurations') return true;
+  if (pathname === '/api/contact') return true;
 
   return false;
 }

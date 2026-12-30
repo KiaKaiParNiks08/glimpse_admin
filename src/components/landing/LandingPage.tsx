@@ -1,7 +1,5 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
 import {
   ArrowRight,
   Bell,
@@ -10,23 +8,14 @@ import {
   Clock,
   Compass,
   Key,
-  Menu,
   QrCode,
   Shield,
   Sparkles,
   UserCheck,
   Users,
-  X,
 } from '@/components/icons';
+import { PublicFooter, PublicHeader } from './PublicShell';
 import styles from './landing.module.scss';
-
-const NAV_ITEMS = [
-  { href: '#home', label: 'Home' },
-  { href: '#about', label: 'About' },
-  { href: '#features', label: 'Features' },
-  { href: '#how-it-works', label: 'How It Works' },
-  { href: '#contact', label: 'Contact' },
-] as const;
 
 const FEATURES = [
   {
@@ -95,12 +84,9 @@ const HOW_IT_WORKS_STEPS = [
 ] as const;
 
 export function LandingPage() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
   function handleSectionNav(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
     if (!href.startsWith('#')) return;
     e.preventDefault();
-    setMobileMenuOpen(false);
     const id = href.slice(1);
     const el = document.getElementById(id);
     if (el) {
@@ -110,81 +96,7 @@ export function LandingPage() {
 
   return (
     <div className={styles.landingRoot}>
-      <header className={styles.header}>
-        <div className={`${styles.container} ${styles.headerInner}`}>
-          <a
-            href="#home"
-            onClick={(e) => handleSectionNav(e, '#home')}
-            className={styles.brandLink}
-            aria-label="Uniglim Home"
-          >
-            <span className={styles.brandMark} aria-hidden="true">
-              U
-            </span>
-            <span className={styles.brandTextWrap}>
-              <span className={styles.brandName}>Uniglim</span>
-              <span className={styles.brandBy}>By Creator Tech</span>
-            </span>
-          </a>
-
-          <nav className={styles.navDesktop} aria-label="Primary Navigation">
-            {NAV_ITEMS.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={(e) => handleSectionNav(e, item.href)}
-                className={styles.navLink}
-              >
-                {item.label}
-              </a>
-            ))}
-          </nav>
-
-          <div className={styles.headerActions}>
-            <Link
-              href="/login"
-              className={styles.adminLoginLink}
-              title="Organizer and administrator console login"
-            >
-              <span>Admin Login</span>
-              <ArrowRight size={15} />
-            </Link>
-          </div>
-
-          <button
-            type="button"
-            className={styles.menuToggle}
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-expanded={mobileMenuOpen}
-            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          >
-            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
-
-        {mobileMenuOpen && (
-          <nav className={styles.mobileMenu} aria-label="Mobile Navigation">
-            {NAV_ITEMS.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={(e) => handleSectionNav(e, item.href)}
-                className={styles.mobileNavLink}
-              >
-                {item.label}
-              </a>
-            ))}
-            <Link
-              href="/login"
-              className={styles.mobileAdminBtn}
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              <span>Admin Login (Organizer Console)</span>
-              <ArrowRight size={16} />
-            </Link>
-          </nav>
-        )}
-      </header>
+      <PublicHeader isHomePage activePath="/" />
 
       <main>
         {/* Hero Section */}
@@ -505,81 +417,9 @@ export function LandingPage() {
             </div>
           </div>
         </section>
-
-        {/* Contact */}
-        <section id="contact" className={styles.sectionSoft}>
-          <div className={styles.container}>
-            <div className={styles.contactCard}>
-              <div>
-                <span className={styles.sectionTagGold}>Contact &amp; Support</span>
-                <h2 className={styles.sectionTitle} style={{ color: '#ffffff' }}>
-                  Creator Tech • Uniglim
-                </h2>
-                <p className={styles.sectionSubtitleLight}>
-                  Questions about Uniglim, privacy practices, or event access? Reach out through
-                  the official support channels provided within the Uniglim mobile application or
-                  contact your event organizer directly.
-                </p>
-              </div>
-
-              <div className={styles.contactMetaList}>
-                <div className={styles.contactMetaItem}>
-                  <span className={styles.contactMetaLabel}>Product</span>
-                  <span className={styles.contactMetaValue}>Uniglim (iOS &amp; Android)</span>
-                </div>
-                <div className={styles.contactMetaItem}>
-                  <span className={styles.contactMetaLabel}>Company</span>
-                  <span className={styles.contactMetaValue}>Creator Tech</span>
-                </div>
-                <div className={styles.contactMetaItem}>
-                  <span className={styles.contactMetaLabel}>Policies &amp; Portal</span>
-                  <span className={styles.contactMetaValue}>
-                    <Link
-                      href="/privacy-policy"
-                      style={{ textDecoration: 'underline', marginRight: '1rem' }}
-                    >
-                      Privacy Policy
-                    </Link>
-                    <Link
-                      href="/terms-and-conditions"
-                      style={{ textDecoration: 'underline', marginRight: '1rem' }}
-                    >
-                      Terms &amp; Conditions
-                    </Link>
-                    <Link href="/login" style={{ textDecoration: 'underline' }}>
-                      Admin Login
-                    </Link>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
       </main>
 
-      <footer className={styles.footer}>
-        <div className={`${styles.container} ${styles.footerInner}`}>
-          <div style={{ fontSize: '0.88rem' }}>
-            Copyright &copy; 2026 Creator Tech. All rights reserved.
-          </div>
-
-          <div className={styles.footerLinks}>
-            <Link href="/privacy-policy" className={styles.footerLink}>
-              Privacy Policy
-            </Link>
-            <Link href="/terms-and-conditions" className={styles.footerLink}>
-              Terms and Conditions
-            </Link>
-            <a
-              href="#contact"
-              onClick={(e) => handleSectionNav(e, '#contact')}
-              className={styles.footerLink}
-            >
-              Contact
-            </a>
-          </div>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

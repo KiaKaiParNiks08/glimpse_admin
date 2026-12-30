@@ -7,7 +7,7 @@ import { sanitizeProviderErrorMessage } from '../diagnostics.ts';
 let cachedSesClient: SESClient | null = null;
 let cachedClientRegion: string | null = null;
 
-function getSesClient(): SESClient {
+export function getSesClient(): SESClient {
   const config = getOtpConfig();
   if (cachedSesClient && cachedClientRegion === config.awsRegion) {
     return cachedSesClient;
