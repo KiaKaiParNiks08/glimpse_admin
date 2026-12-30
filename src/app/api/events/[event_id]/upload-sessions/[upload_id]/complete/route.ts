@@ -27,6 +27,8 @@ import {
 import {
   buildIncompleteChunksErrorBody,
   isUploadSessionExpired,
+  partitionFeedUploadIds,
+  partitionSessionUploadIds,
 } from '@/server/upload-session-logic';
 import { getEventEffectiveFeatures } from '@/server/access';
 import prisma from '@/server/prisma';
@@ -160,22 +162,23 @@ export async function POST(
         return forbidden('Social feed is disabled for this event');
       }
 
-      const uploadIds: string[] = Array.isArray(body.upload_ids)
+      const rawUploadIds: string[] = Array.isArray(body.upload_ids)
         ? body.upload_ids.filter((v): v is string => typeof v === 'string' && v.length > 0)
         : [];
-      if (uploadIds.length === 0) {
+      if (rawUploadIds.length === 0) {
         return badRequest('upload_ids must contain at least one upload_id');
       }
 
-      const thumbnailUploadId =
+      const rawThumbnailUploadId =
         typeof body.thumbnail_upload_id === 'string' && body.thumbnail_upload_id.length > 0
           ? body.thumbnail_upload_id
           : null;
 
       // Pre-validate every referenced session BEFORE assembling or cleaning up any chunk.
       const allSessionIds = Array.from(
-        new Set([...uploadIds, ...(thumbnailUploadId ? [thumbnailUploadId] : [])])
+        new Set([...rawUploadIds, ...(rawThumbnailUploadId ? [rawThumbnailUploadId] : [])])
       );
+      const sessionPurposes = new Map<string, string>();
       for (const id of allSessionIds) {
         const check = await validateUploadSessionForCompletion({
           uploadId: id,
@@ -186,6 +189,16 @@ export async function POST(
         if (!check.ok) {
           return renderValidationFailure(id, check);
         }
+        sessionPurposes.set(id, check.session.purpose);
+      }
+
+      const { mediaUploadIds: uploadIds, thumbnailUploadId } = partitionFeedUploadIds({
+        uploadIds: rawUploadIds,
+        thumbnailUploadId: rawThumbnailUploadId,
+        sessionPurposes,
+      });
+      if (uploadIds.length === 0) {
+        return badRequest('upload_ids must contain at least one media upload_id');
       }
 
       const locked = await tryAcquireCompletionLock(primaryUploadId);
@@ -356,19 +369,20 @@ export async function POST(
         return forbidden('You do not have permission to upload to this session');
       }
 
-      const uploadIds: string[] = Array.isArray(body.upload_ids)
+      const rawUploadIds: string[] = Array.isArray(body.upload_ids)
         ? body.upload_ids.filter((v): v is string => typeof v === 'string' && v.length > 0)
         : [];
-      if (uploadIds.length === 0) {
+      if (rawUploadIds.length === 0) {
         return badRequest('upload_ids must contain at least one upload_id');
       }
 
-      const thumbnailUploadIds: string[] = Array.isArray(body.thumbnail_upload_ids)
+      const rawThumbnailUploadIds: string[] = Array.isArray(body.thumbnail_upload_ids)
         ? body.thumbnail_upload_ids.filter((v): v is string => typeof v === 'string' && v.length > 0)
         : [];
 
       // Pre-validate every media and thumbnail upload session BEFORE assembling or deleting anything.
-      const allSessionIds = Array.from(new Set([...uploadIds, ...thumbnailUploadIds]));
+      const allSessionIds = Array.from(new Set([...rawUploadIds, ...rawThumbnailUploadIds]));
+      const sessionPurposes = new Map<string, string>();
       for (const id of allSessionIds) {
         const check = await validateUploadSessionForCompletion({
           uploadId: id,
@@ -379,6 +393,16 @@ export async function POST(
         if (!check.ok) {
           return renderValidationFailure(id, check);
         }
+        sessionPurposes.set(id, check.session.purpose);
+      }
+
+      const { mediaUploadIds: uploadIds, thumbnailUploadIds } = partitionSessionUploadIds({
+        uploadIds: rawUploadIds,
+        thumbnailUploadIds: rawThumbnailUploadIds,
+        sessionPurposes,
+      });
+      if (uploadIds.length === 0) {
+        return badRequest('upload_ids must contain at least one media upload_id');
       }
 
       const locked = await tryAcquireCompletionLock(primaryUploadId);

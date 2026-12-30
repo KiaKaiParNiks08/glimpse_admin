@@ -228,10 +228,13 @@ export async function saveUploadChunk(input: {
   uploadId: string;
   chunkIndex: number;
   bytes: Buffer;
+  existingSession?: UploadSessionRow;
 }): Promise<{ received_bytes: number; next_chunk_index: number }> {
-  await ensureUploadSessionsSchema();
+  if (!input.existingSession) {
+    await ensureUploadSessionsSchema();
+  }
 
-  const session = await getUploadSession(input.uploadId);
+  const session = input.existingSession ?? (await getUploadSession(input.uploadId));
   if (!session || session.status === 'cancelled') {
     throw new Error('UPLOAD_SESSION_NOT_FOUND');
   }
@@ -258,6 +261,13 @@ export async function saveUploadChunk(input: {
   }
 
   return prisma.$transaction(async (tx) => {
+    // Lock the parent session row so concurrent / out-of-order pipelined chunk PUTs
+    // serialize their progress calculation and never overwrite each other's counts.
+    await tx.$queryRawUnsafe(
+      `SELECT id FROM upload_sessions WHERE id = $1 FOR UPDATE`,
+      input.uploadId
+    );
+
     await tx.$executeRawUnsafe(
       `
       INSERT INTO upload_session_chunks (upload_id, chunk_index, byte_length, storage_key, chunk_data, created_at)

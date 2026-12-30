@@ -13,5 +13,6 @@ export async function GET() {
     session_status: true,
     cancel: true,
     complete_idempotent: true,
+    out_of_order_chunks: true,
   });
 }

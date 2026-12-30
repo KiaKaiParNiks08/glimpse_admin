@@ -203,6 +203,7 @@ export async function PUT(
       uploadId: upload_id,
       chunkIndex: chunkIdx,
       bytes,
+      existingSession: session,
     });
 
     return NextResponse.json({

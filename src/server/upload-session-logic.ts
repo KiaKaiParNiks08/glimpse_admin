@@ -1,4 +1,5 @@
-export const DEFAULT_CHUNK_SIZE = 2 * 1024 * 1024; // 2 MiB
+export const LEGACY_CHUNK_SIZE = 2 * 1024 * 1024; // 2 MiB (supported for in-flight sessions)
+export const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024; // 4 MiB (under 4.5 MB serverless limit)
 export const MAX_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MiB
 export const S3_MIN_MULTIPART_PART_BYTES = 5 * 1024 * 1024; // 5 MiB S3 minimum non-final part size
 export const STREAMING_ASSEMBLY_THRESHOLD_BYTES = 16 * 1024 * 1024; // Stream via S3 multipart above 16 MiB
@@ -209,4 +210,86 @@ export function buildMultipartPartBatches<T extends { byte_length: number | stri
   }
 
   return batches;
+}
+
+function isThumbnailPurpose(purpose: string | undefined | null): boolean {
+  return purpose === 'feed_thumbnail' || purpose === 'session_thumbnail';
+}
+
+/**
+ * Deduplicate `upload_ids` for `kind: "feed_post"` and exclude any thumbnail session
+ * (either matching `thumbnail_upload_id` or having `purpose: "feed_thumbnail"`) so a
+ * video poster is never emitted as a separate `post_media` image slide.
+ */
+export function partitionFeedUploadIds(input: {
+  uploadIds: string[];
+  thumbnailUploadId: string | null;
+  sessionPurposes: ReadonlyMap<string, string>;
+}): { mediaUploadIds: string[]; thumbnailUploadId: string | null } {
+  let resolvedThumbnailId = input.thumbnailUploadId;
+  const mediaUploadIds: string[] = [];
+  const seenMedia = new Set<string>();
+
+  for (const id of input.uploadIds) {
+    const purpose = input.sessionPurposes.get(id);
+    if (id === resolvedThumbnailId || isThumbnailPurpose(purpose)) {
+      if (!resolvedThumbnailId) {
+        resolvedThumbnailId = id;
+      }
+      continue;
+    }
+    if (!seenMedia.has(id)) {
+      seenMedia.add(id);
+      mediaUploadIds.push(id);
+    }
+  }
+
+  return {
+    mediaUploadIds,
+    thumbnailUploadId: resolvedThumbnailId,
+  };
+}
+
+/**
+ * Deduplicate `upload_ids` for `kind: "session_media"` and separate out any thumbnail
+ * sessions (either in `thumbnail_upload_ids` or `purpose: "session_thumbnail"`) so
+ * video posters attach only to video rows and never become extra gallery photo tiles.
+ */
+export function partitionSessionUploadIds(input: {
+  uploadIds: string[];
+  thumbnailUploadIds: string[];
+  sessionPurposes: ReadonlyMap<string, string>;
+}): { mediaUploadIds: string[]; thumbnailUploadIds: string[] } {
+  const thumbnailUploadIds: string[] = [];
+  const thumbSet = new Set<string>();
+
+  for (const thumbId of input.thumbnailUploadIds) {
+    if (!thumbSet.has(thumbId)) {
+      thumbSet.add(thumbId);
+      thumbnailUploadIds.push(thumbId);
+    }
+  }
+
+  const mediaUploadIds: string[] = [];
+  const seenMedia = new Set<string>();
+
+  for (const id of input.uploadIds) {
+    const purpose = input.sessionPurposes.get(id);
+    if (thumbSet.has(id) || isThumbnailPurpose(purpose)) {
+      if (!thumbSet.has(id)) {
+        thumbSet.add(id);
+        thumbnailUploadIds.push(id);
+      }
+      continue;
+    }
+    if (!seenMedia.has(id)) {
+      seenMedia.add(id);
+      mediaUploadIds.push(id);
+    }
+  }
+
+  return {
+    mediaUploadIds,
+    thumbnailUploadIds,
+  };
 }
