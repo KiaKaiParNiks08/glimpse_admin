@@ -4,8 +4,10 @@ import {
   ACTIVE_SESSION_TTL_MS,
   DEFAULT_CHUNK_SIZE,
   MAX_CHUNK_SIZE,
+  S3_MIN_MULTIPART_PART_BYTES,
   UNSTARTED_SESSION_TTL_MS,
   buildIncompleteChunksErrorBody,
+  buildMultipartPartBatches,
   computeChunkProgress,
   deriveUploadSessionStatus,
   getEffectiveExpiresAt,
@@ -14,6 +16,7 @@ import {
   parseOptionalContentLength,
   type UploadSessionLike,
 } from './upload-session-logic.ts';
+import { validateMediaFile } from '../lib/upload-rules.ts';
 
 function makeSession(overrides: Partial<UploadSessionLike> = {}): UploadSessionLike {
   const now = new Date();
@@ -184,5 +187,97 @@ test('resumable upload contracts and reliability logic', async (t) => {
     assert.equal(full.received_bytes, fileSize);
     assert.equal(full.next_chunk_index, expectedChunks);
     assert.equal(full.is_ready, true);
+  });
+
+  await t.test('original media validation accepts 80 MB / 200 MB videos and 15 MB / 25 MB images when enforceMaxSize is false', () => {
+    assert.equal(
+      validateMediaFile({ type: 'video/mp4', size: 80_000_000 }, 'video', { enforceMaxSize: false }),
+      null
+    );
+    assert.equal(
+      validateMediaFile({ type: 'video/quicktime', size: 200 * 1024 * 1024 }, 'video', {
+        enforceMaxSize: false,
+      }),
+      null
+    );
+    assert.equal(
+      validateMediaFile({ type: 'image/jpeg', size: 15_000_000 }, 'image', { enforceMaxSize: false }),
+      null
+    );
+    assert.equal(
+      validateMediaFile({ type: 'image/heic', size: 25 * 1024 * 1024 }, 'image', {
+        enforceMaxSize: false,
+      }),
+      null
+    );
+
+    // Still rejects empty files and invalid MIME types
+    assert.match(
+      validateMediaFile({ type: 'video/mp4', size: 0 }, 'video', { enforceMaxSize: false }) ?? '',
+      /too small or empty/i
+    );
+    assert.match(
+      validateMediaFile({ type: 'application/pdf', size: 15_000_000 }, 'image', {
+        enforceMaxSize: false,
+      }) ?? '',
+      /Invalid image type/i
+    );
+  });
+
+  await t.test('80 MB video (40 chunks) and 16 MiB+1 byte boundary batch cleanly >= 5 MiB per non-final S3 multipart part', () => {
+    for (const fileSize of [80_000_000, 16 * 1024 * 1024 + 1]) {
+      const expectedChunks = Math.ceil(fileSize / DEFAULT_CHUNK_SIZE);
+      const chunks = Array.from({ length: expectedChunks }, (_, idx) => ({
+        chunk_index: idx,
+        byte_length: getExpectedChunkLength(fileSize, DEFAULT_CHUNK_SIZE, idx),
+      }));
+
+      const progress = computeChunkProgress(chunks, fileSize, expectedChunks);
+      assert.equal(progress.received_bytes, fileSize);
+      assert.equal(progress.is_ready, true);
+
+      const batches = buildMultipartPartBatches(chunks);
+      assert.ok(batches.length >= 2);
+
+      let sumBytes = 0;
+      const flattenedIndexes: number[] = [];
+      for (let i = 0; i < batches.length; i++) {
+        const batchBytes = batches[i]!.reduce((acc, c) => acc + c.byte_length, 0);
+        if (i < batches.length - 1) {
+          assert.ok(
+            batchBytes >= S3_MIN_MULTIPART_PART_BYTES,
+            `Non-final part ${i} had ${batchBytes} bytes (< 5 MiB)`
+          );
+        }
+        sumBytes += batchBytes;
+        for (const c of batches[i]!) flattenedIndexes.push(c.chunk_index);
+      }
+      assert.equal(sumBytes, fileSize);
+      assert.deepEqual(
+        flattenedIndexes,
+        chunks.map((c) => c.chunk_index)
+      );
+    }
+  });
+
+  await t.test('six 15 MB original image sessions complete full chunk sets cleanly', () => {
+    const fileSize = 15_000_000;
+    const expectedChunks = Math.ceil(fileSize / DEFAULT_CHUNK_SIZE);
+    assert.equal(expectedChunks, 8);
+
+    const sessions = Array.from({ length: 6 }, (_, sIdx) => {
+      const chunks = Array.from({ length: expectedChunks }, (_, cIdx) => ({
+        chunk_index: cIdx,
+        byte_length: getExpectedChunkLength(fileSize, DEFAULT_CHUNK_SIZE, cIdx),
+      }));
+      const progress = computeChunkProgress(chunks, fileSize, expectedChunks);
+      return { uploadId: `up_img_${sIdx + 1}`, progress };
+    });
+
+    assert.equal(sessions.length, 6);
+    for (const s of sessions) {
+      assert.equal(s.progress.is_ready, true);
+      assert.equal(s.progress.received_bytes, fileSize);
+    }
   });
 });

@@ -1,5 +1,7 @@
 export const DEFAULT_CHUNK_SIZE = 2 * 1024 * 1024; // 2 MiB
 export const MAX_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MiB
+export const S3_MIN_MULTIPART_PART_BYTES = 5 * 1024 * 1024; // 5 MiB S3 minimum non-final part size
+export const STREAMING_ASSEMBLY_THRESHOLD_BYTES = 16 * 1024 * 1024; // Stream via S3 multipart above 16 MiB
 
 export const UNSTARTED_SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours if never received a chunk
 export const ACTIVE_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours after last chunk
@@ -178,4 +180,33 @@ export function parseOptionalContentLength(
     };
   }
   return { present: true, ok: true, value: parsed };
+}
+
+/**
+ * Group ordered chunks into S3 multipart part batches so every non-final part
+ * is at least `minPartBytes` (default 5 MiB), while the final part carries any remainder.
+ */
+export function buildMultipartPartBatches<T extends { byte_length: number | string }>(
+  orderedChunks: T[],
+  minPartBytes: number = S3_MIN_MULTIPART_PART_BYTES
+): T[][] {
+  if (orderedChunks.length === 0) return [];
+  const batches: T[][] = [];
+  let current: T[] = [];
+  let currentBytes = 0;
+
+  for (let i = 0; i < orderedChunks.length; i++) {
+    const chunk = orderedChunks[i]!;
+    current.push(chunk);
+    currentBytes += Number(chunk.byte_length);
+
+    const isLast = i === orderedChunks.length - 1;
+    if (isLast || currentBytes >= minPartBytes) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+  }
+
+  return batches;
 }

@@ -109,7 +109,8 @@ export function getMediaKind(mime: string): RulesMediaKind | null {
 
 export function validateMediaFile(
   file: { type: string; size: number },
-  kind: RulesMediaKind
+  kind: RulesMediaKind,
+  options?: { enforceMaxSize?: boolean }
 ): string | null {
   const mimeType = (file.type || '').split(';')[0].trim().toLowerCase();
   const allowed =
@@ -127,19 +128,21 @@ export function validateMediaFile(
       : kind === 'video'
         ? MIN_VIDEO_SIZE_BYTES
         : MIN_PDF_SIZE_BYTES;
-  const maxSize =
-    kind === 'image'
-      ? MAX_IMAGE_SIZE_BYTES
-      : kind === 'video'
-        ? MAX_VIDEO_SIZE_BYTES
-        : MAX_PDF_SIZE_BYTES;
   if (file.size < minSize) {
     return `${kind} file is too small or empty.`;
   }
-  if (file.size > maxSize) {
-    const maxMB =
-      kind === 'image' ? MAX_IMAGE_SIZE_MB : kind === 'video' ? MAX_VIDEO_SIZE_MB : MAX_PDF_SIZE_MB;
-    return `${kind} file too large. Maximum size: ${maxMB} MB.`;
+  if (options?.enforceMaxSize !== false) {
+    const maxSize =
+      kind === 'image'
+        ? MAX_IMAGE_SIZE_BYTES
+        : kind === 'video'
+          ? MAX_VIDEO_SIZE_BYTES
+          : MAX_PDF_SIZE_BYTES;
+    if (file.size > maxSize) {
+      const maxMB =
+        kind === 'image' ? MAX_IMAGE_SIZE_MB : kind === 'video' ? MAX_VIDEO_SIZE_MB : MAX_PDF_SIZE_MB;
+      return `${kind} file too large. Maximum size: ${maxMB} MB.`;
+    }
   }
   return null;
 }

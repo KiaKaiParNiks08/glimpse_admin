@@ -22,7 +22,7 @@ const paramsSchema = z.object({
 
 const createUploadSessionSchema = z.object({
   filename: z.string().trim().min(1).max(255),
-  file_size: z.coerce.number().int().min(1).max(100 * 1024 * 1024), // Up to 100 MB
+  file_size: z.coerce.number().int().min(1),
   content_type: z.string().trim().min(1).max(100),
   purpose: z.enum(['feed_media', 'feed_thumbnail', 'session_media', 'session_thumbnail']),
   meta: z.record(z.string(), z.unknown()).optional(),
@@ -83,7 +83,11 @@ export async function POST(
       );
     }
 
-    const sizeError = validateMediaFile({ type: resolvedMime, size: parsed.data.file_size }, kind);
+    const sizeError = validateMediaFile(
+      { type: resolvedMime, size: parsed.data.file_size },
+      kind,
+      { enforceMaxSize: false }
+    );
     if (sizeError) {
       return badRequest(sizeError);
     }

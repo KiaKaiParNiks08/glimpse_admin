@@ -139,7 +139,11 @@ export async function POST(request: NextRequest) {
           `Unsupported media type: ${mime || file.name || 'unknown'}. Allowed: images (JPEG, PNG, GIF, WebP, HEIC, HEIF) and videos (MP4, WebM, MOV, MKV, 3GP).`
         );
       }
-      const validationError = validateMediaFile({ type: mime, size: file.size }, kind);
+      const validationError = validateMediaFile(
+        { type: mime, size: file.size },
+        kind,
+        { enforceMaxSize: false }
+      );
       if (validationError) return badRequest(validationError);
       if (kind === 'video') {
         const durationError = validateDeclaredVideoDuration(videoDurationField);
@@ -169,7 +173,11 @@ export async function POST(request: NextRequest) {
           `Unsupported media type: ${mime || thumbnails[0].name || 'unknown'}. Video thumbnail must be an image (JPEG, PNG, GIF, WebP, HEIC, HEIF).`
         );
       }
-      const sizeError = validateMediaFile({ type: mime, size: thumbnails[0].size }, 'image');
+      const sizeError = validateMediaFile(
+        { type: mime, size: thumbnails[0].size },
+        'image',
+        { enforceMaxSize: false }
+      );
       if (sizeError) return badRequest(sizeError);
     }
 
@@ -185,6 +193,7 @@ export async function POST(request: NextRequest) {
               prefix: 'feed/thumbnails',
               contentType: mime,
               fileName: thumbFile.name,
+              enforceMaxSize: false,
             });
             return {
               url: savedThumb.relativeUrl,
@@ -207,6 +216,7 @@ export async function POST(request: NextRequest) {
           prefix: 'feed',
           contentType: mime,
           fileName: file.name,
+          enforceMaxSize: false,
         });
         return {
           media_type: kind,

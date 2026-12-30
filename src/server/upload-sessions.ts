@@ -1,10 +1,23 @@
 import { randomUUID } from 'crypto';
 import prisma from '@/server/prisma';
-import { isS3Configured } from '@/lib/upload';
-import { deleteObjectByKey, getObjectBuffer, putObjectFromBuffer } from '@/lib/s3-presign';
+import { getMediaKind, isS3Configured, saveUploadedBuffer } from '@/lib/upload';
+import { aspectRatio, readMediaDimensions } from '@/lib/media-dimensions';
+import {
+  abortMultipartUpload,
+  completeMultipartUpload,
+  createMultipartUpload,
+  deleteObjectByKey,
+  generateS3Key,
+  getObjectBuffer,
+  getStoredObjectUrl,
+  putObjectFromBuffer,
+  uploadMultipartPart,
+} from '@/lib/s3-presign';
 import {
   DEFAULT_CHUNK_SIZE,
   MAX_CHUNK_SIZE,
+  STREAMING_ASSEMBLY_THRESHOLD_BYTES,
+  buildMultipartPartBatches,
   computeChunkProgress,
   deriveUploadSessionStatus,
   getEffectiveExpiresAt,
@@ -443,6 +456,174 @@ export async function assembleUploadSession(uploadId: string): Promise<{
   };
 }
 
+export interface PersistedUploadSessionMedia {
+  session: UploadSessionRow;
+  mediaKind: 'image' | 'video';
+  mediaUrl: string;
+  storageKey: string;
+  width: number | null;
+  height: number | null;
+  aspectRatio: number | null;
+}
+
+async function deleteKeysInBatches(keys: string[], batchSize: number = 15): Promise<void> {
+  for (let i = 0; i < keys.length; i += batchSize) {
+    const slice = keys.slice(i, i + batchSize);
+    await Promise.all(slice.map((k) => deleteObjectByKey(k).catch(() => null)));
+  }
+}
+
+/**
+ * Persist an upload session's concatenated chunk bytes bit-for-bit without transcoding,
+ * compression, or 10 MB / 50 MB size limits. Streams via S3 Multipart Upload when
+ * stored on S3 and larger than 16 MiB so large original videos (80-200+ MiB) keep RAM bounded.
+ */
+export async function persistAssembledUploadSession(input: {
+  uploadId: string;
+  prefix: string;
+  projectRoot: string;
+  expectedKind?: 'image' | 'video';
+}): Promise<PersistedUploadSessionMedia> {
+  await ensureUploadSessionsSchema();
+
+  const session = await getUploadSession(input.uploadId);
+  if (!session || session.status === 'cancelled') {
+    throw new Error('UPLOAD_SESSION_NOT_FOUND');
+  }
+  if (isUploadSessionExpired(session)) {
+    await markUploadSessionExpired(input.uploadId);
+    throw new Error('UPLOAD_SESSION_EXPIRED');
+  }
+
+  const mediaKind = getMediaKind(session.content_type);
+  if (mediaKind !== 'image' && mediaKind !== 'video') {
+    throw new Error(`BAD_CONTENT_TYPE:${session.content_type}`);
+  }
+  if (input.expectedKind && mediaKind !== input.expectedKind) {
+    throw new Error(`BAD_CONTENT_TYPE:${session.content_type}`);
+  }
+
+  const fileSize = Number(session.file_size);
+
+  if (isS3Configured() && fileSize > STREAMING_ASSEMBLY_THRESHOLD_BYTES) {
+    const chunks = await prisma.$queryRawUnsafe<
+      { chunk_index: number; byte_length: number; storage_key: string | null; chunk_data: Buffer | null }[]
+    >(
+      `SELECT chunk_index, byte_length, storage_key, chunk_data FROM upload_session_chunks WHERE upload_id = $1 ORDER BY chunk_index ASC`,
+      input.uploadId
+    );
+
+    const totalExpected = session.total_chunks;
+    if (chunks.length < totalExpected) {
+      throw new Error(`INCOMPLETE_CHUNKS: received ${chunks.length} of ${totalExpected}`);
+    }
+
+    const chunkMap = new Map(chunks.map((c) => [c.chunk_index, c]));
+    const orderedChunks: Array<{
+      chunk_index: number;
+      byte_length: number;
+      storage_key: string | null;
+      chunk_data: Buffer | null;
+    }> = [];
+    let totalDeclared = 0;
+    for (let i = 0; i < totalExpected; i++) {
+      const chunk = chunkMap.get(i);
+      if (!chunk) {
+        throw new Error(`MISSING_CHUNK: chunk ${i} is missing`);
+      }
+      totalDeclared += Number(chunk.byte_length);
+      orderedChunks.push(chunk);
+    }
+    if (totalDeclared !== fileSize) {
+      throw new Error(`SIZE_MISMATCH: expected ${fileSize} bytes but chunks sum to ${totalDeclared} bytes`);
+    }
+
+    const fetchChunkBytes = async (c: (typeof orderedChunks)[number]): Promise<Buffer> => {
+      if (c.storage_key) {
+        const obj = await getObjectBuffer(c.storage_key);
+        if (!obj) {
+          throw new Error(`CHUNK_STORAGE_ERROR: unable to fetch ${c.storage_key}`);
+        }
+        return obj.buffer;
+      }
+      if (c.chunk_data) {
+        return c.chunk_data;
+      }
+      throw new Error(`CHUNK_CORRUPT: chunk ${c.chunk_index} has neither storage_key nor chunk_data`);
+    };
+
+    const mimeType = (session.content_type || '').split(';')[0].trim().toLowerCase();
+    const storageKey = generateS3Key(input.prefix, mimeType);
+    const multipartUploadId = await createMultipartUpload(storageKey, mimeType);
+    const partBatches = buildMultipartPartBatches(orderedChunks);
+    const uploadedParts: Array<{ PartNumber: number; ETag: string }> = [];
+    let totalAssembled = 0;
+    let size: { width: number; height: number } | null = null;
+
+    try {
+      for (let batchIdx = 0; batchIdx < partBatches.length; batchIdx++) {
+        const batch = partBatches[batchIdx]!;
+        const batchBuffers = await Promise.all(batch.map((c) => fetchChunkBytes(c)));
+        if (batchIdx === 0 && batchBuffers[0]) {
+          size = readMediaDimensions(batchBuffers[0], mediaKind);
+        }
+        const partBuffer =
+          batchBuffers.length === 1 ? batchBuffers[0]! : Buffer.concat(batchBuffers);
+        totalAssembled += partBuffer.length;
+        const part = await uploadMultipartPart(
+          storageKey,
+          multipartUploadId,
+          batchIdx + 1,
+          partBuffer
+        );
+        uploadedParts.push(part);
+      }
+
+      if (totalAssembled !== fileSize) {
+        throw new Error(
+          `SIZE_MISMATCH: expected ${fileSize} bytes but assembled ${totalAssembled} bytes`
+        );
+      }
+
+      await completeMultipartUpload(storageKey, multipartUploadId, uploadedParts);
+    } catch (err) {
+      await abortMultipartUpload(storageKey, multipartUploadId).catch(() => null);
+      throw err;
+    }
+
+    const ratio = size ? aspectRatio(size.width, size.height) : null;
+    return {
+      session,
+      mediaKind,
+      mediaUrl: getStoredObjectUrl(storageKey),
+      storageKey,
+      width: size?.width ?? null,
+      height: size?.height ?? null,
+      aspectRatio: ratio,
+    };
+  }
+
+  const assembled = await assembleUploadSession(input.uploadId);
+  const size = readMediaDimensions(assembled.buffer, mediaKind);
+  const ratio = size ? aspectRatio(size.width, size.height) : null;
+  const saved = await saveUploadedBuffer(assembled.buffer, mediaKind, input.projectRoot, {
+    prefix: input.prefix,
+    contentType: assembled.session.content_type,
+    fileName: assembled.session.filename,
+    enforceMaxSize: false,
+  });
+
+  return {
+    session: assembled.session,
+    mediaKind,
+    mediaUrl: saved.relativeUrl,
+    storageKey: saved.storageKey,
+    width: size?.width ?? null,
+    height: size?.height ?? null,
+    aspectRatio: ratio,
+  };
+}
+
 export async function cleanupUploadSession(
   uploadId: string,
   finalInfo?: { url: string; key: string },
@@ -456,7 +637,7 @@ export async function cleanupUploadSession(
 
     const keys = chunks.map((c) => c.storage_key).filter((k): k is string => Boolean(k));
     if (keys.length > 0) {
-      await Promise.all(keys.map((k) => deleteObjectByKey(k).catch(() => null)));
+      await deleteKeysInBatches(keys);
     }
 
     await prisma.$executeRawUnsafe(`DELETE FROM upload_session_chunks WHERE upload_id = $1`, uploadId);
@@ -513,7 +694,7 @@ export async function cancelUploadSession(
   );
   const keys = chunks.map((c) => c.storage_key).filter((k): k is string => Boolean(k));
   if (keys.length > 0) {
-    await Promise.all(keys.map((k) => deleteObjectByKey(k).catch(() => null)));
+    await deleteKeysInBatches(keys);
   }
 
   await prisma.$executeRawUnsafe(`DELETE FROM upload_session_chunks WHERE upload_id = $1`, uploadId);

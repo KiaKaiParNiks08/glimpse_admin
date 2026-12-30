@@ -5,7 +5,16 @@
  * 2) Presigned GET: leave S3_PUBLIC_BASE_URL unset; stored URL is /api/upload/signed?key=... which redirects to a short-lived presigned GET.
  */
 
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+  UploadPartCommand,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 import { ALLOWED_IMAGE_TYPES, ALLOWED_VIDEO_TYPES, ALLOWED_PDF_TYPES } from './media-types';
@@ -267,4 +276,76 @@ export async function deleteObjectByKey(key: string): Promise<void> {
   await client.send(command, {
     abortSignal: AbortSignal.timeout(20_000),
   });
+}
+
+export async function createMultipartUpload(key: string, contentType: string): Promise<string> {
+  const bucket = getBucket();
+  const client = getS3Client();
+  const response = await client.send(
+    new CreateMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      ContentType: contentType.split(';')[0].trim(),
+    }),
+    { abortSignal: AbortSignal.timeout(20_000) }
+  );
+  if (!response.UploadId) {
+    throw new Error('S3 CreateMultipartUpload did not return UploadId');
+  }
+  return response.UploadId;
+}
+
+export async function uploadMultipartPart(
+  key: string,
+  uploadId: string,
+  partNumber: number,
+  body: Buffer
+): Promise<{ PartNumber: number; ETag: string }> {
+  const bucket = getBucket();
+  const client = getS3Client();
+  const response = await client.send(
+    new UploadPartCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+      PartNumber: partNumber,
+      Body: body,
+    }),
+    { abortSignal: AbortSignal.timeout(60_000) }
+  );
+  if (!response.ETag) {
+    throw new Error(`S3 UploadPart ${partNumber} did not return ETag`);
+  }
+  return { PartNumber: partNumber, ETag: response.ETag };
+}
+
+export async function completeMultipartUpload(
+  key: string,
+  uploadId: string,
+  parts: Array<{ PartNumber: number; ETag: string }>
+): Promise<void> {
+  const bucket = getBucket();
+  const client = getS3Client();
+  await client.send(
+    new CompleteMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+      MultipartUpload: { Parts: parts },
+    }),
+    { abortSignal: AbortSignal.timeout(50_000) }
+  );
+}
+
+export async function abortMultipartUpload(key: string, uploadId: string): Promise<void> {
+  const bucket = getBucket();
+  const client = getS3Client();
+  await client.send(
+    new AbortMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+    }),
+    { abortSignal: AbortSignal.timeout(20_000) }
+  );
 }

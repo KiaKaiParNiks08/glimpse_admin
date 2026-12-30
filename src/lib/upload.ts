@@ -81,12 +81,22 @@ export async function saveUploadedBuffer(
   buffer: Buffer,
   kind: MediaKind,
   projectRoot: string,
-  options: { prefix?: string; storage?: 'auto' | 'disk' | 's3'; contentType: string; fileName?: string }
+  options: {
+    prefix?: string;
+    storage?: 'auto' | 'disk' | 's3';
+    contentType: string;
+    fileName?: string;
+    enforceMaxSize?: boolean;
+  }
 ): Promise<{ relativeUrl: string; absolutePath: string; storageKey: string }> {
   const prefix = options.prefix ?? 'uploads';
   const storage = options.storage ?? 'auto';
   const mimeType = (options.contentType || '').split(';')[0].trim().toLowerCase();
-  const validationError = validateMediaFile({ type: mimeType, size: buffer.length }, kind);
+  const validationError = validateMediaFile(
+    { type: mimeType, size: buffer.length },
+    kind,
+    { enforceMaxSize: options.enforceMaxSize }
+  );
   if (validationError) throw new Error(validationError);
   if (buffer.length === 0) throw new IncompleteUploadError();
 
@@ -117,7 +127,12 @@ export async function saveUploadedFile(
   file: File,
   kind: MediaKind,
   projectRoot: string,
-  options?: { prefix?: string; storage?: 'auto' | 'disk' | 's3'; contentType?: string }
+  options?: {
+    prefix?: string;
+    storage?: 'auto' | 'disk' | 's3';
+    contentType?: string;
+    enforceMaxSize?: boolean;
+  }
 ): Promise<{ relativeUrl: string; absolutePath: string; storageKey: string }> {
   const buffer = await readCompleteFile(file);
   return saveUploadedBuffer(buffer, kind, projectRoot, {
@@ -125,5 +140,6 @@ export async function saveUploadedFile(
     storage: options?.storage,
     contentType: options?.contentType || file.type,
     fileName: file.name,
+    enforceMaxSize: options?.enforceMaxSize,
   });
 }

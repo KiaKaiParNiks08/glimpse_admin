@@ -8,8 +8,6 @@ import {
   unauthorized,
 } from '@/lib/api-response';
 import { getAdminFromAuthorizationHeader, getUserFromAuthorizationHeader } from '@/lib/jwt';
-import { getMediaKind, saveUploadedBuffer } from '@/lib/upload';
-import { aspectRatio, readMediaDimensions } from '@/lib/media-dimensions';
 import { createPost } from '@/server/posts';
 import { createEventDayMedia } from '@/server/event-day-media';
 import { sessionIdsViewerCanUpload } from '@/server/session-uploaders';
@@ -17,10 +15,10 @@ import { ensureEventGuest } from '@/server/event-guests';
 import { registerFeedPostMedia } from '@/server/people-media/register';
 import { notifyNewPostInEvent } from '@/server/notifications/service';
 import {
-  assembleUploadSession,
   cleanupUploadSession,
   getUploadSession,
   markUploadSessionExpired,
+  persistAssembledUploadSession,
   releaseCompletionLock,
   tryAcquireCompletionLock,
   validateUploadSessionForCompletion,
@@ -33,7 +31,28 @@ import {
 import { getEventEffectiveFeatures } from '@/server/access';
 import prisma from '@/server/prisma';
 
-export const maxDuration = 60;
+export const maxDuration = 120;
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await worker(items[idx]!, idx);
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(limit, Math.max(1, items.length)) }, () => runWorker())
+  );
+  return results;
+}
 
 function isUuid(val: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val);
@@ -192,51 +211,42 @@ export async function POST(
         } | null = null;
 
         if (thumbnailUploadId) {
-          const { buffer: thumbBuffer, session: thumbSession } =
-            await assembleUploadSession(thumbnailUploadId);
-          const thumbSize = readMediaDimensions(thumbBuffer, 'image');
-          const savedThumb = await saveUploadedBuffer(thumbBuffer, 'image', projectRoot, {
+          const savedThumb = await persistAssembledUploadSession({
+            uploadId: thumbnailUploadId,
             prefix: 'feed/thumbnails',
-            contentType: thumbSession.content_type,
-            fileName: thumbSession.filename,
+            projectRoot,
+            expectedKind: 'image',
           });
           videoThumbnail = {
-            url: savedThumb.relativeUrl,
+            url: savedThumb.mediaUrl,
             storageKey: savedThumb.storageKey,
-            width: thumbSize?.width ?? null,
-            height: thumbSize?.height ?? null,
+            width: savedThumb.width,
+            height: savedThumb.height,
           };
         }
 
-        const mediaItems = await Promise.all(
-          uploadIds.map(async (upId, idx) => {
-            const assembled = await assembleUploadSession(upId);
-            const mediaKind = getMediaKind(assembled.session.content_type);
-            if (mediaKind !== 'image' && mediaKind !== 'video') {
-              throw new Error(`BAD_CONTENT_TYPE:${assembled.session.content_type}`);
-            }
-            const size = readMediaDimensions(assembled.buffer, mediaKind);
-            const ratio = size ? aspectRatio(size.width, size.height) : null;
-            const saved = await saveUploadedBuffer(assembled.buffer, mediaKind, projectRoot, {
-              prefix: 'feed',
-              contentType: assembled.session.content_type,
-              fileName: assembled.session.filename,
-            });
-            return {
-              uploadId: upId,
-              media_type: mediaKind,
-              media_url: saved.relativeUrl,
-              media_width: size?.width ?? null,
-              media_height: size?.height ?? null,
-              aspect_ratio: ratio,
-              thumbnail_width: mediaKind === 'video' ? videoThumbnail?.width ?? null : null,
-              thumbnail_height: mediaKind === 'video' ? videoThumbnail?.height ?? null : null,
-              media_order: idx + 1,
-              storageKey: saved.storageKey,
-              ...(mediaKind === 'video' && videoThumbnail ? { thumbnail_url: videoThumbnail.url } : {}),
-            };
-          })
-        );
+        const mediaItems = await mapWithConcurrency(uploadIds, 2, async (upId, idx) => {
+          const saved = await persistAssembledUploadSession({
+            uploadId: upId,
+            prefix: 'feed',
+            projectRoot,
+          });
+          return {
+            uploadId: upId,
+            media_type: saved.mediaKind,
+            media_url: saved.mediaUrl,
+            media_width: saved.width,
+            media_height: saved.height,
+            aspect_ratio: saved.aspectRatio,
+            thumbnail_width: saved.mediaKind === 'video' ? videoThumbnail?.width ?? null : null,
+            thumbnail_height: saved.mediaKind === 'video' ? videoThumbnail?.height ?? null : null,
+            media_order: idx + 1,
+            storageKey: saved.storageKey,
+            ...(saved.mediaKind === 'video' && videoThumbnail
+              ? { thumbnail_url: videoThumbnail.url }
+              : {}),
+          };
+        });
 
         const rawHeight = body.height;
         const parsedHeight =
@@ -384,39 +394,30 @@ export async function POST(
       }
 
       try {
-        const savedThumbnails = await Promise.all(
-          thumbnailUploadIds.map(async (thumbUpId) => {
-            const { buffer: tBuf, session: tSession } = await assembleUploadSession(thumbUpId);
-            const savedThumb = await saveUploadedBuffer(tBuf, 'image', projectRoot, {
-              prefix: `events/${event_id}/sessions/${session.id}/thumbnails`,
-              contentType: tSession.content_type,
-              fileName: tSession.filename,
-            });
-            return { uploadId: thumbUpId, url: savedThumb.relativeUrl, key: savedThumb.storageKey };
-          })
-        );
+        const savedThumbnails = await mapWithConcurrency(thumbnailUploadIds, 2, async (thumbUpId) => {
+          const savedThumb = await persistAssembledUploadSession({
+            uploadId: thumbUpId,
+            prefix: `events/${event_id}/sessions/${session.id}/thumbnails`,
+            projectRoot,
+            expectedKind: 'image',
+          });
+          return { uploadId: thumbUpId, url: savedThumb.mediaUrl, key: savedThumb.storageKey };
+        });
 
-        const assembledResults = await Promise.all(
-          uploadIds.map(async (upId, i) => {
-            const assembled = await assembleUploadSession(upId);
-            const mediaKind = getMediaKind(assembled.session.content_type);
-            if (mediaKind !== 'image' && mediaKind !== 'video') {
-              throw new Error(`BAD_CONTENT_TYPE:${assembled.session.content_type}`);
-            }
-            const saved = await saveUploadedBuffer(assembled.buffer, mediaKind, projectRoot, {
-              prefix: `events/${event_id}/sessions/${session.id}`,
-              contentType: assembled.session.content_type,
-              fileName: assembled.session.filename,
-            });
-            return {
-              uploadId: upId,
-              media_key: saved.storageKey,
-              media_url: saved.relativeUrl,
-              media_type: mediaKind as 'image' | 'video',
-              display_order: i,
-            };
-          })
-        );
+        const assembledResults = await mapWithConcurrency(uploadIds, 2, async (upId, i) => {
+          const saved = await persistAssembledUploadSession({
+            uploadId: upId,
+            prefix: `events/${event_id}/sessions/${session.id}`,
+            projectRoot,
+          });
+          return {
+            uploadId: upId,
+            media_key: saved.storageKey,
+            media_url: saved.mediaUrl,
+            media_type: saved.mediaKind,
+            display_order: i,
+          };
+        });
 
         let videoIndex = 0;
         const savedItems = assembledResults.map((item) => {

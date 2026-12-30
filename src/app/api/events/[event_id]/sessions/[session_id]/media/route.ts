@@ -91,7 +91,11 @@ export async function POST(
           `Unsupported media type: ${mime || file.name || 'unknown'}. Allowed: images (JPEG, PNG, GIF, WebP, HEIC, HEIF) and videos (MP4, WebM, MOV, MKV, 3GP).`
         );
       }
-      const sizeError = validateMediaFile({ type: mime, size: file.size }, kind);
+      const sizeError = validateMediaFile(
+        { type: mime, size: file.size },
+        kind,
+        { enforceMaxSize: false }
+      );
       if (sizeError) return badRequest(sizeError);
       validated.push({ file, kind, mime });
     }
@@ -115,7 +119,11 @@ export async function POST(
             `Unsupported media type: ${mime || thumbnail.name || 'unknown'}. Video thumbnail must be an image (JPEG, PNG, GIF, WebP, HEIC, HEIF).`
           );
         }
-        const sizeError = validateMediaFile({ type: mime, size: thumbnail.size }, 'image');
+        const sizeError = validateMediaFile(
+          { type: mime, size: thumbnail.size },
+          'image',
+          { enforceMaxSize: false }
+        );
         if (sizeError) return badRequest(sizeError);
       }
     }
@@ -127,11 +135,13 @@ export async function POST(
         const storedPromise = saveUploadedFile(file, kind, process.cwd(), {
           prefix: `events/${event_id}/sessions/${session.id}`,
           contentType: mime,
+          enforceMaxSize: false,
         });
         const thumbPromise = thumbFile
           ? saveUploadedFile(thumbFile, 'image', process.cwd(), {
               prefix: `events/${event_id}/sessions/${session.id}/thumbnails`,
               contentType: resolveUploadMime(thumbFile.type, thumbFile.name),
+              enforceMaxSize: false,
             })
           : Promise.resolve(null);
         const [stored, thumbStored] = await Promise.all([storedPromise, thumbPromise]);
